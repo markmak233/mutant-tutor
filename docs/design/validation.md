@@ -581,7 +581,26 @@ Their slides flags remain, as they should: the departure is now stated.
     the line under the title (from metadata.json and the batch mode), the contents line,
     the rules and "How to run", into which a `## Run` section's commands and notes are
     folded (`tutor/question.py`; a docstring not starting with `# ` is the plain layout,
-    rendered as before). The docstring is a raw string so LaTeX keeps its backslashes: in
+    rendered as before). The program's line (owner, 2026-12-05): "How to run" printed a
+    bare `python student.py` for every plain-layout exercise, also for a file-level Spark
+    or MRJob program that needs its input and output named, while the real command stood
+    in the text above: 16 exercises of the first four batches, whose bare command printed
+    a usage line, failed on `sys.argv` or waited on standard input. No later batch had it
+    (15 file-level exercises, each with a `## Run`), but nothing in the code held that:
+    a Markdown question without `## Run` got the bare command too, and no file-level Spark
+    exercise has been generated in the Markdown layout yet. Now the plain layout reads the
+    commands the question itself gives (`question.program_commands`: every
+    `python student.py ...`, a pipeline around it included, as written); a command with a
+    placeholder (`<input_dir>`) is shown as a comment, since a shell would read it as a
+    redirection; and in both layouts a program that takes arguments (a file-level
+    exercise, or code reading `sys.argv`) and names no command gets a note in place of the
+    bare command. Never guessed from the code: a wrong argument order is worse than none.
+    A `## Run` section's commands are still moved as written and never checked (an
+    example's `< input.txt` names a file that is not there): a check that a file-level
+    question has a command that runs would be a change to generation, left until a
+    question comes without one. The four old batches got only their "How to run" section
+    written again, by a one-off script: `python -m tutor.question` on a whole batch would
+    have undone two questions fixed by hand in question.md (2026-10-31). The docstring is a raw string so LaTeX keeps its backslashes: in
     a plain one Python reads `\frac` as a form feed and `\neq` as a line break, without
     an error, so a draft whose docstring holds a backslash and is not raw is a format
     failure sent to repair. The four examples were rewritten in the layout, since a model

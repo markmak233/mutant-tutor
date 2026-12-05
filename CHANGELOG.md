@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **"How to run" shows the command a program really takes.** A question in the older plain
+  layout printed a bare `python student.py` even for a Spark or MRJob program that needs
+  its input and output named; it now shows the command the question itself gives. A
+  command with a placeholder (`<input_dir>`) is shown as a comment, and a program that
+  takes arguments but names no command gets a note instead of a command that fails.
 - **The teaching-quality judge reads C exercises.** "Judge teaching quality" on a C
   course's batch now works; before, it was refused. C exercises get a prompt of their own
   (the same four points, the student's header and driver included), which no ratings have

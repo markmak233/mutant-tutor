@@ -245,18 +245,84 @@ def _shown(location: Path) -> str:
         return str(location)
 
 
-def run_block(location: Path) -> str:
+# The line "How to run" shows for a program whose command is not known but which takes
+# arguments: a comment, so that pasting the block starts nothing that fails or waits.
+NEEDS_ARGUMENTS = ("# the program takes arguments, python student.py ...: the question above "
+                   "says which")
+# Where a command starts in a line of a plain-layout question: at the line's start, after a
+# label's colon ("Run: ...", "Run it yourself:  ...") or inside `...`. It begins with
+# `python student.py`, or with what a pipeline feeds it (`cat`, `echo`, `printf`, `export`).
+_PROGRAM = re.compile(r"(?:^|:\s+|`)\s*((?:(?:cat|echo|printf|export) [^`\n]*?)?"
+                      r"python student\.py[^`\n]*)")
+# What follows a command on its line and is not part of it: "   (prints ...)" after two
+# spaces or more, " (prints ...)." in brackets, a sentence's final full stop.
+_REMARK = re.compile(r"(\s{2,}\S.*|\s+\(.*|\.)$")
+
+
+def program_commands(doc: str) -> list[str]:
+    """The command lines a plain-layout question gives for running the program, in order,
+    each once: every `python student.py ...` it writes, a pipeline around it included, as
+    written (a placeholder such as <input_dir> stays one). [] when it gives none.
+
+    Why (owner, 2026-12-05): the plain layout's "How to run" printed a bare
+    `python student.py` for every exercise, also for a file-level Spark or MRJob program
+    that needs its input and output named, while the real command stood in the text above:
+    16 exercises of the first four batches. Read from the text, never guessed from the
+    code: a wrong argument order would be worse than none."""
+    found = []
+    for line in doc.splitlines():
+        match = _PROGRAM.search(line.strip())
+        if not match:
+            continue
+        command = _REMARK.sub("", match.group(1).strip()).strip()
+        if command not in found:
+            found.append(command)
+    return found
+
+
+def takes_arguments(student_source: str, metadata: dict | None) -> bool:
+    """Whether running the program bare cannot work: a file-level exercise (its program
+    reads the paths it is given), or code that reads sys.argv. Told from the metadata and
+    the text of the code, no import and no run."""
+    return (metadata or {}).get("interface") == "file" or "sys.argv" in student_source
+
+
+# A placeholder in a command, to be replaced by the learner: <input_dir>, <output-dir>.
+_PLACEHOLDER = re.compile(r"<[A-Za-z][\w-]*>")
+
+
+def _program_lines(commands: list[str], needs_arguments: bool, default: str) -> list[str]:
+    """The program's lines of a "How to run" block: the question's own commands; with none,
+    a note when the program needs arguments, else the bare `default` command. A command
+    with a placeholder is shown as a comment: pasted as it is, a shell would read
+    `<input_dir>` as "take input from the file input_dir"."""
+    if commands == [default]:  # the question's command is the bare one: keep its comment
+        commands = []
+    if commands:
+        return [f"# {command}   (put real paths for the <...>)"
+                if _PLACEHOLDER.search(command) else command for command in commands]
+    if needs_arguments:
+        return [NEEDS_ARGUMENTS]
+    # Aligned with "# the tests", and at least one space before the comment.
+    return [f"{default:<27} # the program"]
+
+
+def run_block(location: Path, doc: str = "", needs_arguments: bool = False) -> str:
     """How to run the exercise from a terminal (owner, 2026-10-30): its folder, the tests,
-    the program, a hint. The plain layout's version: its Run section stays above it."""
+    the program, a hint. The plain layout's version: its Run section stays above it, and
+    the commands that section gives (`doc`: the question's text) are the program's lines
+    here too; with none, see _program_lines."""
     shown = _shown(location)
     command, intro, note = _practice_help(location)
+    program = "\n".join(_program_lines(program_commands(doc), needs_arguments,
+                                       "python student.py"))
     return (
         "\n## How to run\n\n"
         f"{intro}\n\n"
         "```bash\n"
         f'cd "{shown}"\n'
         f"{command:<27} # the tests\n"
-        "python student.py           # the program, with the arguments Run shows, if any\n"
+        f"{program}\n"
         f"```\n\n{note}"
         "Stuck? `hints.md` in this folder has three levels of hints, each more specific; "
         f'or, from the repository\'s folder: `python -m tutor.hint "{shown}"`\n'
@@ -290,11 +356,12 @@ def _practice_help(location: Path) -> tuple[str, str, str]:
 
 def markdown_question(doc: str, metadata: dict | None = None, mode: str | None = None,
                       location: Path | None = None, language: str = "python",
-                      default_run: str | None = None) -> str:
+                      default_run: str | None = None, needs_arguments: bool = False) -> str:
     """A Markdown-layout docstring as question.md: the title, the line under it, the
     contents, a rule; Concept, a rule; the other sections; a rule and "How to run" when
     `location` is known (a draft has none). The model writes only the title and the
-    sections."""
+    sections. `needs_arguments`: the program cannot run bare (takes_arguments), so a
+    question with no "## Run" section gets a note in place of a bare command."""
     title, *lines = doc.splitlines()
     # (heading, its lines); text before the first "## " heading is kept unheaded.
     sections: list[tuple[str, list[str]]] = [("", [])]
@@ -324,7 +391,7 @@ def markdown_question(doc: str, metadata: dict | None = None, mode: str | None =
         out += ([f"## {heading}", ""] if heading else []) + [_text(body), ""]
     if location is not None:
         out += ["---", "", markdown_run_block(location, commands, notes, language,
-                                              default_run)]
+                                              default_run, needs_arguments)]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip() + "\n"
 
 
@@ -398,16 +465,18 @@ def _anchor(heading: str) -> str:
 
 def markdown_run_block(location: Path, commands: list[str] | None = None,
                        notes: list[str] | None = None, language: str = "python",
-                       default: str | None = None) -> str:
+                       default: str | None = None, needs_arguments: bool = False) -> str:
     """The Markdown layout's "How to run": the folder, the tests, the program (the "## Run"
     section's commands as written, else `default`: plain `python student.py`, or for C a
-    compile and run (c_run_command)), the Run section's notes, and the hint command."""
+    compile and run (c_run_command)), the Run section's notes, and the hint command. A
+    Python program that takes arguments and has no "## Run" gets a note instead of the
+    bare command (`needs_arguments`); C keeps its compile line, which is right either way."""
     shown = _shown(location)
     test_command, intro, note = _practice_help(location)
-    # Aligned with "# the tests", and at least one space before the comment.
     default = default or ("cc -Wall student.c -o program && ./program" if language == "c"
                           else "python student.py")
-    program = commands or [f"{default:<27} # the program"]
+    # "## Run" commands are kept exactly as written, a bare one included.
+    program = commands or _program_lines([], needs_arguments and language != "c", default)
     return "\n".join([
         "## How to run", "",
         intro, "",
@@ -446,13 +515,16 @@ def write_question(student_source: str, exercise_dir: Path,
     doc = question_source(student_source, language)
     if not doc:
         return False
+    # A file-level program, or one that reads sys.argv, cannot run bare: with no command in
+    # the question, "How to run" says so instead of printing one that fails.
+    needs = takes_arguments(student_source, metadata)
     if is_markdown(doc):
         default = c_run_command(exercise_dir, metadata) if language == "c" else None
-        text = markdown_question(doc, metadata, mode, location, language, default)
+        text = markdown_question(doc, metadata, mode, location, language, default, needs)
     else:
         text = question_markdown(student_source)
         if location is not None:
-            text += run_block(location)
+            text += run_block(location, doc, needs)
     (exercise_dir / QUESTION_FILE).write_text(text, encoding="utf-8")
     return True
 

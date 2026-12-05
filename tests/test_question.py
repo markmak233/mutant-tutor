@@ -83,6 +83,115 @@ def test_how_to_run_names_the_exercise_folder(tmp_path):
     assert 'cd "examples/station-average-rdd/exercise"' in run_block(inside)  # never absolute
 
 
+# A plain-layout question of a file-level Spark program: its command stands in the text.
+FILE_QUESTION = '''"""Station totals
+
+Task:
+    Write the totals of every station to the output directory.
+
+Run it yourself:  python student.py sample_input sample_output 3   (output must not exist)
+Run the tests:    pytest test_student.py
+"""
+import sys
+
+if __name__ == "__main__":
+    print(sys.argv[1], sys.argv[2], sys.argv[3])
+'''
+
+
+def how_to_run(tmp_path, source, metadata=None):
+    """The "How to run" part of the question.md written for `source`."""
+    assert write_question(source, tmp_path, location=tmp_path, metadata=metadata)
+    return (tmp_path / "question.md").read_text(encoding="utf-8").split("## How to run")[1]
+
+
+def test_how_to_run_shows_the_command_the_question_gives_not_a_bare_one(tmp_path):
+    """A file-level program needs its input and output named; the bare command printed a
+    usage line or failed (16 exercises of the first four batches, found 2026-12-05)."""
+    block = how_to_run(tmp_path, FILE_QUESTION, {"interface": "file"})
+
+    assert "\npython student.py sample_input sample_output 3\n" in block
+    assert "python student.py   " not in block and "(output must not exist)" not in block
+    assert "pytest test_student.py      # the tests\n" in block  # the tests' line as before
+
+
+def test_the_commands_are_read_as_written_each_once():
+    from tutor.question import program_commands
+
+    assert program_commands(
+        "for this exercise. Run: python student.py sample_input out 3\n"
+        "    cat sample_input/a.txt | python student.py map | sort -k1,1 | python student.py "
+        "reduce\n"
+        "Use `python student.py sample_input --jobconf myjob.settings.k=3` to try it.\n"
+        "Again: python student.py sample_input out 3\n"
+        "Run it yourself:  python student.py (prints the result for the example above).\n"
+        "python is a language, student.py a file.\n") == [
+            "python student.py sample_input out 3",
+            "cat sample_input/a.txt | python student.py map | sort -k1,1 | python student.py "
+            "reduce",
+            "python student.py sample_input --jobconf myjob.settings.k=3",
+            "python student.py"]
+
+
+def test_a_command_with_placeholders_is_shown_as_a_comment(tmp_path):
+    """Pasted as it is, a shell would take <input_dir> for a file to read from."""
+    source = FILE_QUESTION.replace("sample_input sample_output 3", "<input_dir> <output_dir>")
+    block = how_to_run(tmp_path, source, {"interface": "file"})
+
+    assert ("\n# python student.py <input_dir> <output_dir>   (put real paths for the <...>)\n"
+            in block)
+
+
+def test_a_program_that_takes_arguments_and_names_no_command_gets_a_note(tmp_path):
+    """Both layouts: no bare `python student.py` for a program that cannot run bare."""
+    from tutor.question import NEEDS_ARGUMENTS
+
+    plain = '"""Totals\n\nTask:\n    Write the totals.\n"""\nimport sys\nprint(sys.argv[1])\n'
+    markdown = 'r"""# Totals\n\n## Task\n\nWrite the totals.\n"""\n'
+    for source, metadata in ((plain, None), (markdown, {"interface": "file"})):
+        block = how_to_run(tmp_path, source, metadata)
+        assert NEEDS_ARGUMENTS + "\n" in block and "\npython student.py" not in block
+
+
+def test_a_function_exercise_keeps_the_bare_command_in_both_layouts(tmp_path):
+    markdown = 'r"""# Add\n\n## Task\n\nAdd them.\n"""\n'
+    for source in (QUESTION, markdown):
+        block = how_to_run(tmp_path, source, {"interface": "function"})
+        assert "\npython student.py           # the program\n" in block
+
+
+def test_a_run_sections_commands_stay_as_written_in_the_markdown_layout(tmp_path):
+    """"## Run" is the model's own command for a file-level exercise: moved, never changed,
+    and no note beside it."""
+    from tutor.question import NEEDS_ARGUMENTS
+
+    source = ('r"""# Totals\n\n## Task\n\nWrite the totals.\n\n## Run\n\n```bash\n'
+              'rm -rf out && python student.py sample_input out\n```\n"""\n')
+    block = how_to_run(tmp_path, source, {"interface": "file"})
+
+    assert "\nrm -rf out && python student.py sample_input out\n" in block
+    assert NEEDS_ARGUMENTS not in block
+
+
+def test_the_examples_how_to_run_is_what_the_code_writes_now(tmp_path):
+    """The repository's seven examples keep their committed "How to run", line for line."""
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    checked = 0
+    for exercise in sorted(examples.glob("station-*/exercise")):
+        metadata = json.loads((exercise.parent / "solution" / "metadata.json").read_text(
+            encoding="utf-8"))
+        suffix = ".c" if metadata.get("language") == "c" else ".py"
+        out = tmp_path / exercise.parent.name
+        out.mkdir()
+        assert write_question((exercise / f"student{suffix}").read_text(encoding="utf-8"),
+                              out, location=exercise, metadata=metadata)
+        written = (out / "question.md").read_text(encoding="utf-8").split("## How to run")[1]
+        committed = (exercise / "question.md").read_text(encoding="utf-8")
+        assert written == committed.split("## How to run")[1], exercise.parent.name
+        checked += 1
+    assert checked == 7
+
+
 def test_a_draft_question_has_no_how_to_run(tmp_path):
     write_question(QUESTION, tmp_path)
     assert "How to run" not in (tmp_path / "question.md").read_text(encoding="utf-8")
