@@ -537,10 +537,27 @@ themselves, so a cheap layer comes first and a stronger one later.
       unchanged), and the leak check blanks C comments, so the question's text in the
       reference is not taken for code.
     - Held-out checks the learner's own C code (the passing student.c, the `.c` copies of
-      failing runs). A model's held-out solutions and the teaching judge stay Python-only
-      (their prompts and calibration are Python's): both refuse a C exercise by name, and a
-      model's file in a C exercise would be skipped, never run unchecked. To be designed
-      with the first real C batches.
+      failing runs). A model's held-out solutions stay Python-only (the writer's prompt
+      and checks are Python's): it refuses a C exercise by name, and a model's file in a C
+      exercise would be skipped, never run unchecked. To be designed next.
+    - The teaching judge reads C exercises (owner, 2026-12-05; it refused them by name
+      until then). C has a prompt of its own (`judge/teaching.py`, `C_SYSTEM` and
+      `_c_user_prompt`): Python's four points word for word, then a paragraph on what a C
+      exercise is (student.c compiled with the course's flags, the tests under the
+      sanitizers, a function exercise's header and driver.c given as they are), and, as
+      every prompt written since 2026-11-07, the slides, the question, the starting file,
+      the given files, the hints' Useful functions and the reference each between tags the
+      system prompt names as material, not instructions. The layout is Python's: what a
+      lecture's exercises share first, the exercise last. Python's prompt is calibrated
+      and stays byte for byte: `tests/test_judge.py` pins its system prompt, both parts of
+      its user message and its inputs' hash, computed with the code from before the change,
+      so no Python verdict on file is judged again. C's inputs hash with a version of
+      their own (`C_PROMPT_VERSION`). Not calibrated: no C exercise has the owner's
+      ratings yet (the demo course's were made for its screenshots), so the batch page
+      says beside the button to read C's points as reminders; the letters still show only
+      for an exercise the owner has rated. `--calibrate` with planted defects still reads
+      a variant's `reference.py` only. Checked so far with a stand-in model; the first
+      real run on a C batch is the owner's click.
     - With no "## Run" section, a C question's "How to run" compiles with the course's own
       flags, and a function exercise's driver.c (`question.c_run_command`).
     - VS Code: ticking C on the Environment page also writes `.vscode/c_cpp_properties.json`

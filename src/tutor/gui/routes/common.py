@@ -136,8 +136,6 @@ NOTICES.update({
                                  "one on its Models page.")),
     "no-heldout-model": ("bad", N_("Nothing was started: this course names no held-out model. "
                                    "Choose one on its Models page.")),
-    "judge-python-only": ("bad", N_("Nothing was started: the judge reads Python exercises "
-                                    "only so far.")),
     "models-checked": ("ok", N_("Every model answered the check.")),
     "installed": ("ok", N_("Installed into .venv: step 2's check below is fresh.")),
     "image-built": ("ok", N_("The test image is built and checked: step 4 below.")),

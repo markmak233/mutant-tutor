@@ -385,8 +385,9 @@ late; the adaptive review screens can be built with it.
   calls no model, and the owner's own student files are held-out material without the first.
   - A button that calls a model says which one. A course that names no such role gets a link
     to its Models page and no button (the rule under "Models": the GUI does not read `.env`,
-    so it cannot tell whether a fallback exists). The judge is not offered for a C course: its
-    prompt and calibration are Python's.
+    so it cannot tell whether a fallback exists). The judge is offered for a C course too
+    (2026-12-05; it was refused until C had a prompt of its own, docs/design/execution.md,
+    "C", step 4b), with a line saying that prompt has not been checked against ratings.
   - The table gains two columns, verdicts only: the judge's four letters and how many checks
     the held-out run flagged. The reasons (the judge's evidence, a check's output) quote the
     question, the reference and test output, so they stay in the task's log; of `solutions/`

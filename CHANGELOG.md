@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The teaching-quality judge reads C exercises.** "Judge teaching quality" on a C
+  course's batch now works; before, it was refused. C exercises get a prompt of their own
+  (the same four points, the student's header and driver included), which no ratings have
+  checked yet: the page says to read its points as reminders. Python exercises are judged
+  exactly as before, and their saved verdicts are kept.
 - **Handwritten slides and outlined formulas are read.** A PDF page whose words are drawn
   (handwriting from a tablet, or formulas and pseudocode stored as outlines) now goes to the
   vision model like an image page; before, only its few typed words were read. Such pages

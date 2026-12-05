@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from flask import Flask, redirect, url_for
 
-from tutor.gui import after_checks, courses, environment
+from tutor.gui import after_checks, courses
 from tutor.gui.routes.common import batch_or_404, start_task
 
 
@@ -17,10 +17,9 @@ def register(app: Flask) -> None:
     def judge_batch(name: str, batch: str):
         """`python -m tutor.judge <batch>`: the `judge` model rates every exercise's teaching
         quality into solutions/<id>/quality.json. An exercise whose inputs are unchanged
-        since the same model judged it is kept without a call (judge/teaching.write)."""
+        since the same model judged it is kept without a call (judge/teaching.write). A C
+        course's batch is judged too, by C's own prompt (not calibrated yet)."""
         course, _view = batch_or_404(name, batch)
-        if environment.is_c_course(course):
-            return refused(name, batch, "judge-python-only")  # its prompt is Python's so far
         if after_checks.role_model(course, "judge") is None:
             return refused(name, batch, "no-judge-model")
         command = [courses.task_python(course), "-m", "tutor.judge",

@@ -59,12 +59,13 @@
 <h3>{{ _("Teaching quality") }}</h3>
 <p>{{ _("A model rates each exercise on four points, in this order: clear, fits the slides, taught so far, targets its knowledge point (y or n each).") }}
   {{ _("Rate an exercise yourself first: the judge is checked against your ratings, so its verdict shows only for exercises you have rated.") }}</p>
-{% if c_course %}<p class="muted">{{ _("The judge reads Python exercises only so far.") }}</p>
-{% elif judge_model %}
+{% if judge_model %}
 <div class="actions">{{ action(url_for('judge_batch', name=course.folder, batch=batch.name), _("Judge teaching quality")) }}
   <span class="muted">{{ _("Uses %(model)s. An exercise judged before and unchanged costs nothing.", model=judge_model) }}</span></div>
 {% else %}<p class="muted">{{ _("This course names no judge model.") }} <a href="{{ url_for('models', name=course.folder) }}">{{ _("Choose one on the Models page") }}</a>.</p>
 {% endif %}
+{# C's judge prompt is its own and has no ratings to be checked against yet (judge/teaching.py). #}
+{% if c_course %}<p class="muted">{{ _("The judge's prompt for C exercises has not been checked against any ratings yet: read its points as reminders of what to look at.") }}</p>{% endif %}
 {# What is on file, so a run's effect is plain: counts and the last run's log, no reason. #}
 <p>{% if check_counts.judged %}<strong>{{ _("Judged: %(done)s of %(all)s exercises.", done=check_counts.judged, all=check_counts.exercises) }}</strong>
   {{ _("The Quality column above shows %(shown)s of them, the ones you have rated.", shown=check_counts.judged_shown) }}

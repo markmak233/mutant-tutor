@@ -131,13 +131,17 @@ def test_a_course_that_names_no_model_gets_a_link_not_a_button(tmp_path, started
     assert started == []
 
 
-def test_the_judge_is_not_offered_for_a_c_course(tmp_path, started):
+def test_the_judge_is_offered_for_a_c_course_and_said_to_be_unchecked(tmp_path, started):
+    """C has a judge prompt of its own since 2026-12-05; no ratings have checked it yet,
+    and the page says so beside the button."""
     course = make_course(tmp_path, WITH_MODELS + "\n[languages.c]\n")
     client = browser(course)
+    text = page(client)
 
-    assert f'action="/c/demo-course/b/{BATCH}/judge"' not in page(client)
-    assert post(client, "judge").endswith("?notice=judge-python-only")
-    assert started == []
+    assert f'action="/c/demo-course/b/{BATCH}/judge"' in text
+    assert "has not been checked against any ratings yet" in text
+    post(client, "judge")
+    assert [meta["kind"] for _title, _commands, meta in started] == ["judge"]
 
 
 def test_the_judges_letters_wait_for_the_owners_rating(tmp_path):
