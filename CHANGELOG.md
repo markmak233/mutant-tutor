@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Held-out solutions for C exercises.** "Write held-out solutions" on a C course's batch
+  now has a model write a correct solution, the slides' way and typical mistakes as C
+  files, and the held-out check runs them in the course's container after the same static
+  check the exercise's own C files get. Before, the writer refused a C exercise. Python
+  exercises are handled exactly as before, and files already written are kept.
 - **"How to run" shows the command a program really takes.** A question in the older plain
   layout printed a bare `python student.py` even for a Spark or MRJob program that needs
   its input and output named; it now shows the command the question itself gives. A

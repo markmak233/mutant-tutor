@@ -38,7 +38,9 @@ exercise is still wrong (phase 5).
 
 The owner's code is run like their own pytest runs (it is theirs, so it skips the static
 safety check); a model's files and the exercise's files must pass that check first, as for
-validation. Every run is
+validation: a model's .py by safety.find_hazards, a model's .c by csource.find_hazards
+with the headers rule `safe` allows (2026-12-05; until then a model's file in a C exercise
+was never run, there being no writer for C). Every run is
 in a temp dir, so the attempts plugin does not log it.
 
     python -m tutor.validation.heldout <batch_dir> [<exercise_id> ...]
@@ -57,7 +59,8 @@ from pathlib import Path
 from tutor.attempts import ATTEMPTS_FILE
 from tutor.config import WorkspaceError, load_env, load_workspace
 from tutor.container import ContainerError
-from tutor.languages import student_path
+from tutor.languages import CODE_SUFFIX, student_path
+from tutor.validation import csource
 from tutor.validation.checks import (
     RuleResult,
     Status,
@@ -70,7 +73,12 @@ from tutor.validation.checks import (
     mutant_verdict,
 )
 from tutor.validation.exercise import ExerciseError, ExerciseFiles, load_exercise
-from tutor.validation.safety import allowed_imports, find_hazards, workspace_allow_imports
+from tutor.validation.safety import (
+    allowed_imports,
+    find_hazards,
+    workspace_allow_headers,
+    workspace_allow_imports,
+)
 
 REPORT_FILE = "heldout.json"
 CORRECT = "correct"  # must pass
@@ -149,17 +157,19 @@ def _when(time: str) -> str:
     return time[5:].replace("T", " ") or "(no time)"
 
 
-def model_candidates(solution_dir: Path) -> list[Candidate]:
+def model_candidates(solution_dir: Path, suffix: str = ".py") -> list[Candidate]:
     """The files another model wrote for this exercise (tutor/heldout_writer.py):
     correct.py, slides.py and wrong_NN.py, each with its note from meta.json. None until
-    the writer has run."""
+    the writer has run. `suffix`: the exercise's code suffix, ".c" for a C exercise, whose
+    files are correct.c and so on; a file of another language's suffix is not a candidate."""
     folder = solution_dir / MODEL_DIR
     meta = folder / MODEL_META
     if not meta.is_file():
         return []
     notes = json.loads(meta.read_text(encoding="utf-8")).get("notes", {})
     found = []
-    for path in sorted(folder.glob("*.py")):  # correct, slides, then wrong_01, wrong_02, ...
+    # correct, slides, then wrong_01, wrong_02, ...
+    for path in sorted(folder.glob(f"*{suffix}")):
         if path.stem in (CORRECT, SLIDES):
             kind = path.stem
         elif path.stem.startswith("wrong_"):
@@ -189,7 +199,12 @@ def check_heldout(ex: ExerciseFiles, candidates: list[Candidate],
         return [HeldOutResult(c, "all", Status.SKIPPED, reason, 0.0) for c in candidates]
     # A model's file is code from outside, like a generated exercise: the same static check
     # before anything runs it. The owner's own code is not checked, as in their own runs.
-    allowed = allowed_imports(ex.metadata["framework"], workspace_allow_imports(ex.exercise_dir))
+    # The same lists rule `safe` has just used on the exercise: Python's imports, C's headers.
+    if ex.language == "c":
+        allowed = csource.C_HEADERS | workspace_allow_headers(ex.exercise_dir)
+    else:
+        allowed = allowed_imports(ex.metadata["framework"],
+                                  workspace_allow_imports(ex.exercise_dir))
     hazards = {c.path: (_model_hazards(ex, c.path, allowed) if c.author == MODEL else [])
                for c in candidates}
     # Candidates are independent: check them at once (execution.py caps how many test runs
@@ -203,11 +218,19 @@ def check_heldout(ex: ExerciseFiles, candidates: list[Candidate],
 
 
 def _model_hazards(ex: ExerciseFiles, path: Path, allowed: frozenset[str]) -> list[str]:
-    """Why a model's file must not run. The model writer is Python-only (docs/design/execution.md,
-    "C", step 4b), so a model's file in a C exercise is never run rather than run unchecked."""
-    if ex.language != "python":
-        return [f"a model's {ex.language} file: no static check for it here yet"]
-    return find_hazards(path.read_text(encoding="utf-8"), allowed)
+    """Why a model's file must not run: what the language's static check finds in it.
+    `allowed`: the modules a Python file may import, or the headers a C file may include.
+    A file whose suffix is not the exercise's is never run: no check here fits it (a .py
+    left in a C exercise's folder would otherwise be compiled as C, unread)."""
+    if path.suffix != CODE_SUFFIX[ex.language]:
+        return [f"a {path.suffix} file in a {ex.language} exercise: no static check fits it"]
+    source = path.read_text(encoding="utf-8")
+    if ex.language == "c":
+        # As rule `safe` reads a C file (checks.check_safety): an `#include "..."` may name
+        # the exercise's own top-level files and student.c.
+        local = {name for name in ex.run_files(ex.skeleton) if "/" not in name}
+        return csource.find_hazards(source, allowed, local | {ex.student_file})
+    return find_hazards(source, allowed)
 
 
 def _check_one(ex: ExerciseFiles, c: Candidate, timeout_s: float) -> list[HeldOutResult]:
@@ -367,8 +390,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{exercise_id}: {e}", file=sys.stderr)
             broken += 1
             continue
+        # The owner's code, then a model's files in the exercise's language.
         candidates = (owner_candidates(batch, exercise_id, attempts_dir)
-                      + model_candidates(solution))
+                      + model_candidates(solution, CODE_SUFFIX[ex.language]))
         try:
             results = check_heldout(ex, candidates)
         except ContainerError as e:  # stops every exercise alike, and is no verdict on any

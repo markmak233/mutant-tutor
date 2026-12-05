@@ -418,7 +418,9 @@ or a mutant (`validation/heldout.py`; rules 1, 4 and 5 take an optional candidat
   (a week 7 question counts a bucket in full where the slides halve it). Step 2 below
   targets that.
 
-Step 2 (built 2026-10-31): another model writes candidates from the question alone.
+Step 2 (built 2026-10-31; for C exercises since 2026-12-05, as `.c` files from prompts of
+their own, see docs/design/execution.md, "C", step 4b): another model writes candidates
+from the question alone.
 `tutor/heldout_writer.py` (outside `validation/`, which stays free of LLMs) asks it, per
 exercise, for `correct.py` (the question as written), `slides.py` (the task the way the
 slides do it, with one sentence on where the question departs from them) and up to three

@@ -1143,13 +1143,42 @@ def test_a_c_exercises_owner_candidates_are_its_student_c_and_c_copies(tmp_path)
     ]
 
 
-def test_a_models_file_in_a_c_exercise_is_never_run(tmp_path):
-    """The model writer is Python-only, so a model's file in a C exercise has no static
-    check here: it is skipped, never run unchecked."""
+def test_a_models_c_file_is_read_by_cs_static_check_before_it_may_run(tmp_path):
+    """A model's file in a C exercise gets the check rule `safe` gives the exercise's own
+    C files (csource.py); one in another language is never run, no check here fitting it."""
+    from tutor.validation import csource
+
     root = tmp_path / "ex"
     shutil.copytree(EXAMPLES / "station-drop-low-c", root,
                     ignore=shutil.ignore_patterns("validation.json"))
     ex = load_exercise(root / "exercise", root / "solution")
+    headers = csource.C_HEADERS
+    reference = root / "solution" / "reference.c"
+    unsafe = root / "unsafe.c"
+    unsafe.write_text("#include <unistd.h>\n" + reference.read_text(encoding="utf-8"),
+                      encoding="utf-8")
+    python_file = root / "correct.py"
+    python_file.write_text("def f():\n    return 1\n", encoding="utf-8")
 
-    assert heldout._model_hazards(ex, root / "solution" / "reference.c", frozenset()) == [
-        "a model's c file: no static check for it here yet"]
+    assert heldout._model_hazards(ex, reference, headers) == []  # includes "student.h"
+    [found] = heldout._model_hazards(ex, unsafe, headers)
+    assert "#include <unistd.h> is not allowed" in found
+    assert heldout._model_hazards(ex, python_file, headers) == [
+        "a .py file in a c exercise: no static check fits it"]
+
+
+def test_a_c_exercises_model_files_are_its_c_files(tmp_path):
+    solution = tmp_path / "solution"
+    folder = solution / "heldout" / "model"
+    folder.mkdir(parents=True)
+    for name in ("correct.c", "slides.c", "wrong_01.c", "correct.py", "notes.c"):
+        (folder / name).write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (folder / "meta.json").write_text(json.dumps({"notes": {"wrong_01.c": "off by one"}}),
+                                      encoding="utf-8")
+
+    found = model_candidates(solution, ".c")
+
+    assert [(c.kind, c.label, c.note) for c in found] == [
+        (CORRECT, "model correct.c", ""), (SLIDES, "model slides.c", ""),
+        (WRONG, "model wrong_01.c", "off by one")]
+    assert [c.label for c in model_candidates(solution)] == ["model correct.py"]

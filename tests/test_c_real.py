@@ -55,6 +55,43 @@ def test_the_c_examples_are_valid_in_the_container(course, name):
     assert containers_left() == ""
 
 
+def test_a_models_c_files_are_checked_in_the_container(course):
+    """The held-out check with a model's C files (heldout_writer.py writes them): a correct
+    one passes the tests and agrees with the oracle, a mistake is caught, and a file the
+    static check refuses is never compiled. The reference stands in for the model's correct
+    solution and a mutant for its mistake."""
+    import json
+
+    from tutor.validation import heldout
+    from tutor.validation.checks import Status
+
+    root = course / "heldout-c"
+    shutil.copytree(EXAMPLES / "station-drop-low-c", root,
+                    ignore=shutil.ignore_patterns("validation.json"))
+    solution = root / "solution"
+    folder = solution / heldout.MODEL_DIR
+    folder.mkdir(parents=True)
+    reference = (solution / "reference.c").read_text(encoding="utf-8")
+    (folder / "correct.c").write_text(reference, encoding="utf-8")
+    shutil.copy(solution / "mutants" / "m03_one_past_the_end.c", folder / "wrong_01.c")
+    (folder / "wrong_02.c").write_text("#include <unistd.h>\n" + reference, encoding="utf-8")
+    (folder / heldout.MODEL_META).write_text(json.dumps(
+        {"notes": {"wrong_01.c": "reads one past the end, a sanitizer report"}}),
+        encoding="utf-8")
+
+    ex = load_exercise(root / "exercise", solution)
+    results = heldout.check_heldout(ex, heldout.model_candidates(solution, ".c"))
+
+    by = {(r.candidate.label, r.check): r for r in results}
+    report = heldout.format_report("heldout-c", results)
+    assert by[("model correct.c", "tests")].status is Status.OK, report
+    assert by[("model correct.c", "oracle")].status is Status.OK, report
+    assert by[("model wrong_01.c", "caught")].status is Status.OK, report
+    refused = by[("model wrong_02.c", "safety")]
+    assert refused.status is Status.SKIPPED and "unistd.h" in refused.detail, report
+    assert containers_left() == ""
+
+
 def test_a_leak_fails_a_run_that_asks_for_the_check(course):
     """LeakSanitizer stops the world with ptrace, which the container's limits (no
     capabilities, no new privileges) leave working (measured 2026-11-07)."""

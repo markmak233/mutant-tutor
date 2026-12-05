@@ -537,9 +537,36 @@ themselves, so a cheap layer comes first and a stronger one later.
       unchanged), and the leak check blanks C comments, so the question's text in the
       reference is not taken for code.
     - Held-out checks the learner's own C code (the passing student.c, the `.c` copies of
-      failing runs). A model's held-out solutions stay Python-only (the writer's prompt
-      and checks are Python's): it refuses a C exercise by name, and a model's file in a C
-      exercise would be skipped, never run unchecked. To be designed next.
+      failing runs).
+    - A model's held-out solutions for a C exercise (owner, 2026-12-05; until then the
+      writer refused a C exercise by name and the check never ran a model's file in one,
+      there being no static check for it). `heldout_writer.py` writes correct.c, slides.c
+      and wrong_NN.c from prompts of its own (`C_COMMON`, `C_TASKS`, `c_user_prompt`): the
+      file to write and the given files it must fit, the course's flags, C's code rules as
+      rule `safe` applies them, and the question, the starting file, a function exercise's
+      driver.c and header, the sample data and the slides each between tags the system
+      prompt names as material, not instructions. The system prompt is the same for an
+      exercise's five calls and the task comes last, as in Python's. A reply is kept only
+      when `csource` finds no hazard in it (the standard headers and the course's
+      `[safety] allow_headers`; no process, network or system-call names) and it defines
+      the names the tests need (`main`, or the function the driver calls). It is not
+      compiled there (owner): the module runs nothing, and C is compiled only in the
+      course's container, whose gcc is not this machine's clang; a file that does not
+      compile shows in the check, as "the model's own mistake" for a correct one (the
+      oracle's run fails too) and as "broken" for a wrong one, neither a finding. A wrong
+      one may be a memory error the sanitizers report on every run (an index past an
+      array, memory used after free), never a read of uninitialised memory or other
+      behaviour that differs from run to run (owner: the generate prompt's rule for C
+      mutants). `validation/heldout.py` changed in two places only: it looks for the
+      exercise's own suffix in `heldout/model/`, and a model's .c file gets
+      `csource.find_hazards` with the lists rule `safe` uses before anything compiles it
+      (a file of another language's suffix is never run). Its table of outcomes is
+      unchanged. Python's prompts, reply schemas and inputs' hash are pinned by a test,
+      computed with the code from before the change, so files already written are kept;
+      C's inputs hash with `C_PROMPT_VERSION`. C's prompts are not calibrated. Checked
+      with stand-in models, and in the container with the example's reference and a
+      mutant standing in for a model's files (`pytest -m docker`); the first real run on a
+      C batch is the owner's click.
     - The teaching judge reads C exercises (owner, 2026-12-05; it refused them by name
       until then). C has a prompt of its own (`judge/teaching.py`, `C_SYSTEM` and
       `_c_user_prompt`): Python's four points word for word, then a paragraph on what a C
