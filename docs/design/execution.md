@@ -695,11 +695,17 @@ themselves, so a cheap layer comes first and a stronger one later.
     gxx picks the Debian release as gcc does, the two must share a major, and the image
     record compares gxx with the measured gcc and keeps its shape. `pytest -m docker`
     validates both examples in such an image.
-    (2) C++ on the Environment page, in doctor and in the requirements a model reads from
-    lectures; (3) generation, with
-    prompt parts of its own and a regression set over the synthetic lectures; (4) the
-    learner's side: run commands, `tutor test`, hints (an uncaught exception), the judge,
-    held-out solutions.
+    (2) what shows `gxx` before a course can declare C++: the Environment page names the row
+    "C++ compiler (g++)", takes a g++ of another version or make on this machine as
+    differing, not missing, and starts its version box at the major, all as for gcc.
+    (3) generation, with prompt parts of its own and a regression set over the synthetic
+    lectures. (4) with `[languages.cpp]` opened, what hangs on a course's languages
+    (`languages.LANGUAGES`, which the page's "Add a language", doctor's parts and the host
+    setup page all read, so none of them can show C++ earlier): the Environment page's
+    language part (adding and removing C++, its flags and headers, VS Code's C++ standard),
+    doctor's C++ part with a smoke example, the host setup page, and the compiler in the
+    requirements a model reads from lectures. (5) the learner's side: `tutor test`, hints
+    (an uncaught exception), the judge, held-out solutions.
   - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
     differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
     test with JUnit, which bears on whether tests stay pytest.

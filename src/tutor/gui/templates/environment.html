@@ -144,7 +144,7 @@
     </tbody>
   </table>
   {% set code_35 %}<code>3.5</code>{% endset %}{% set code_cmp %}<code>&gt;=1,&lt;2</code>{% endset %}
-  {% set code_four %}<code>python</code>, <code>java</code>, <code>hadoop</code>, <code>gcc</code>{% endset %}
+  {% set code_four %}<code>python</code>, <code>java</code>, <code>hadoop</code>, <code>gcc</code>, <code>gxx</code>{% endset %}
   <p class="muted">{{ _("Use a version prefix, such as %(prefix)s for any 3.5.x, or a numeric comparison for a pip package, such as %(comparison)s. %(names)s accept prefixes only.", prefix=code_35, comparison=code_cmp, names=code_four) }}</p>
   <p class="muted">{{ _("\"Exercises may import\": the generated exercises may use the package, as the module named in its box ([safety] allow_imports); untick it and they may not. Without a tick they use only Python's core modules. Widening what exercise code may import is your call, package by package.") }}{% if others_allowed %} {{ _("Also allowed, though not in the list: %(names)s.", names=others_allowed | join(", ")) }}{% endif %}</p>
   <div class="actions">

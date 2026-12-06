@@ -58,7 +58,9 @@ RUNNERS = ("container", "host")
 # What each special [requires] name stands for; any other name is a pip package.
 # What each name in [requires] is, as the page says it (N_(): translated when shown).
 KINDS = {"python": N_("Python version"), "java": N_("JDK (Java)"), "hadoop": N_("Hadoop"),
-         "gcc": N_("C compiler")}
+         "gcc": N_("C compiler"), "gxx": N_("C++ compiler (g++)")}
+# The compilers among them: checked on this machine by asking gcc and g++ (envcheck).
+COMPILERS = ("gcc", "gxx")
 MODULE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")  # a top-level module, as allow_imports holds
 HADOOP_DOWNLOAD = "about 730 MB"  # measured 2026-11-05, see image_recipe.HADOOP_MIRRORS
 # What an image weighs, for scale: the two built here on 2026-11-06.
@@ -84,9 +86,11 @@ class Check:
 
 
 def differs(result: dict) -> bool:
-    """A `gcc` this machine has, of another version or another make (macOS's gcc is clang):
-    the learner's own runs compile with it, and validation uses the image's gcc."""
-    return result.get("name") == "gcc" and bool(result.get("found")) and not result.get("ok")
+    """A `gcc` (or `g++`, [requires] gxx) this machine has, of another version or another
+    make (macOS's are clang): the learner's own runs compile with it, and validation uses
+    the image's."""
+    return (result.get("name") in COMPILERS and bool(result.get("found"))
+            and not result.get("ok"))
 
 
 @dataclass(frozen=True)
@@ -437,10 +441,10 @@ def draft_view(course: Course) -> DraftView:
 
 def prefix(kind: str, version: str) -> str:
     """What the version box starts with: a slide's "3.5.1" as 3.5, any 3.5.x, since pinning
-    the patch release is rarely meant; Java and gcc by their major version only. The slide's
+    the patch release is rarely meant; Java, gcc and g++ by their major version only. The slide's
     own version stays in view next to the box."""
     parts = version.split(".")
-    return ".".join(parts[:1] if kind in ("java", "gcc") else parts[:2])
+    return ".".join(parts[:1] if kind in ("java", *COMPILERS) else parts[:2])
 
 
 def setup_model(course: Course) -> str | None:
