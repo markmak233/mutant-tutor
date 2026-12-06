@@ -37,7 +37,7 @@ from tutor.graph.settings import DEFAULTS, DEPS_FIELDS
 from tutor.graph.state import ItemState
 from tutor.materials import cache
 from tutor.question import write_question
-from tutor.testkit_c import DEFAULT_FLAGS, course_flags
+from tutor.testkit_c import course_flags
 from tutor.validation.checks import RuleResult, Status, ValidationReport, validate
 from tutor.validation.exercise import load_exercise
 from tutor.validation.safety import workspace_allow_headers, workspace_allow_imports
@@ -318,7 +318,7 @@ def _ask(state: ItemState, deps: Deps, user: str, purpose: str, round_: int,
     config = config or deps.config
     thinking = deps.thinking if thinking is None else thinking
     conventions = deps.workspace / "conventions.md"
-    c = deps.language == "c"
+    language = deps.profile.compiled  # C's or C++'s record; None for Python
     messages = [
         {"role": "system", "content": prompts.system_prompt(
             conventions.read_text(encoding="utf-8") if conventions.is_file() else "",
@@ -328,9 +328,11 @@ def _ask(state: ItemState, deps: Deps, user: str, purpose: str, round_: int,
             # ticks them on the Environment page), so the model knows it may.
             extra_imports=workspace_allow_imports(deps.workspace),
             language=deps.language,
-            # A C course's compiler flags and extra headers, as its tests will use them.
-            c_flags=(course_flags(deps.workspace) or list(DEFAULT_FLAGS)) if c else (),
-            c_headers=workspace_allow_headers(deps.workspace) if c else ())},
+            # A C or C++ course's compiler flags ([languages.<key>] flags, else the
+            # language's defaults) and extra headers, as its tests will use them.
+            c_flags=((course_flags(deps.workspace, language) or list(language.default_flags))
+                     if language else ()),
+            c_headers=workspace_allow_headers(deps.workspace) if language else ())},
         {"role": "user", "content": user},
     ]
     # A repair round asks a little warmer each time: at temperature 0 an unchanged prompt

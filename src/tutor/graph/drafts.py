@@ -15,9 +15,17 @@ import textwrap
 import tokenize
 from pathlib import Path, PurePosixPath
 
-from tutor.graph.languages import PROFILES
+from tutor import compiled
+from tutor.graph.languages import PYTHON, Profile, profile_of_draft
 from tutor.graph.nodes import Deps
-from tutor.graph.state import MIN_MUTANTS, CExerciseDraft, ExerciseDraft, ItemState, MutantDraft
+from tutor.graph.state import (
+    MIN_MUTANTS,
+    CExerciseDraft,
+    CppExerciseDraft,
+    ExerciseDraft,
+    ItemState,
+    MutantDraft,
+)
 from tutor.question import QUESTION_FILE, align_tables, question_markdown
 from tutor.validation.checks import Status, ValidationReport
 
@@ -33,9 +41,24 @@ OWN_FILES = {"student.py", "test_student.py", "hints.md", "question.md"}
 # exercise folder and a word on a compiler's command line), and none of the names a C
 # exercise's own fields are written to. reference.c and skeleton.c live in solutions/, but
 # a given file of that name beside student.c would read as the answer. Lower case only: on
-# macOS and Windows "Student.c" and "student.c" are one file.
-GIVEN_NAME = re.compile(r"[a-z0-9_]+\.[ch]")
-C_OWN_FILES = {"student.c", "student.h", "driver.c", "reference.c", "skeleton.c"}
+# macOS and Windows "Student.c" and "student.c" are one file. A C++ draft's are the same
+# with .cpp for .c; the header stays student.h.
+GIVEN_STEM = r"[a-z0-9_]+"
+
+
+def _given_name(suffix: str) -> re.Pattern:
+    """A given file's name in a language whose code files end in `suffix`: that or .h."""
+    return re.compile(GIVEN_STEM + r"(?:" + re.escape(suffix) + r"|\.h)")
+
+
+def _own_files(suffix: str) -> set[str]:
+    """The names a compiled exercise's own fields are written to."""
+    return {f"student{suffix}", "student.h", f"driver{suffix}", f"reference{suffix}",
+            f"skeleton{suffix}"}
+
+
+GIVEN_NAME = _given_name(".c")
+C_OWN_FILES = _own_files(".c")
 
 
 # --- validate ---------------------------------------------------------------------------
@@ -107,7 +130,8 @@ def _report_text(report: ValidationReport) -> str:
                      for r in report.results) + ("\nVALID\n" if report.valid else "\nINVALID\n")
 
 
-def write_draft(draft: ExerciseDraft | CExerciseDraft, exercise_id: str, root: Path,
+def write_draft(draft: ExerciseDraft | CExerciseDraft | CppExerciseDraft, exercise_id: str,
+                root: Path,
                 mode: str | None = None, lecture: str | None = None
                 ) -> tuple[Path, Path, dict[str, str]]:
     """root/exercises/<id> and root/solutions/<id>, laid out like a batch, and the mutants
@@ -115,8 +139,10 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft, exercise_id: str, root: P
     remain, so one copying slip does not cost the whole exercise; fewer is a format error.
     `mode`: the batch's, for the question's line under the title. `lecture`: the plan item's,
     the name of its cache file. A C draft (CExerciseDraft) writes .c files, and for a
-    function exercise the given student.h and driver.c."""
-    c = isinstance(draft, CExerciseDraft)
+    function exercise the given student.h and driver.c; a C++ draft the same with .cpp.
+    Which fields hold what, and the suffix, come from the language's profile."""
+    profile = profile_of_draft(draft)
+    c = profile.compiled is not None  # a compiled language: C or C++
     if draft.metadata.id != exercise_id:
         raise DraftError(f"metadata.id is {draft.metadata.id!r}, the plan names {exercise_id!r}")
     if draft.metadata.source == "synthetic":
@@ -129,7 +155,7 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft, exercise_id: str, root: P
                          'Python reads "\\frac" as a form feed and "\\neq" as a line break. '
                          'Write it as r"""...""" so the LaTeX stays as written')
     if c:
-        _check_c_shape(draft)
+        _check_c_shape(draft, profile)
     if root.exists():
         shutil.rmtree(root)
     exercise, solution = root / "exercises" / exercise_id, root / "solutions" / exercise_id
@@ -145,8 +171,9 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft, exercise_id: str, root: P
         # round's prompt stays as the model wrote it.
         source = metadata.source.model_copy(update={"lecture": lecture})
         metadata = metadata.model_copy(update={"source": source})
-    student, reference, suffix = ((draft.student_c, draft.reference_c, ".c") if c
-                                  else (draft.student_py, draft.reference_py, ".py"))
+    student = getattr(draft, profile.student_field)
+    reference = getattr(draft, profile.reference_field)
+    suffix = profile.suffix
     # The question's tables padded so their columns line up in an editor (owner,
     # 2026-11-16; question.align_tables). Only the files written change: student, its
     # skeleton and question.md agree, and a repair round still sees the model's own text.
@@ -162,9 +189,9 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft, exercise_id: str, root: P
         solution / "oracle.py": draft.oracle_py,
         solution / "test_oracle.py": draft.test_oracle_py,
     }
-    if c and draft.driver_c:
+    if c and getattr(draft, profile.driver_field):
         # Given to the student as they are; the tests compile driver.c with student.c.
-        files[exercise / "driver.c"] = draft.driver_c
+        files[exercise / f"driver{suffix}"] = getattr(draft, profile.driver_field)
         files[exercise / "student.h"] = draft.student_h
         # A program of several files: the other modules and headers, given as they are too
         # (their names were checked by _check_c_shape). Rule `safe` reads them like
@@ -172,11 +199,11 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft, exercise_id: str, root: P
         for name, content in draft.given_files.items():
             files[exercise / name] = content
     question = question_markdown(student, metadata.model_dump(mode="json"), mode,
-                                 "c" if c else "python")
+                                 profile.name)
     if question:  # the question again as Markdown, for reading in a previewer
         files[exercise / QUESTION_FILE] = question
     for name, content in draft.data_files.items():
-        target = exercise / _data_path(name)
+        target = exercise / _data_path(name, profile)
         if target in files:  # "a.csv" and "./a.csv"
             raise DraftError(f"data file {name!r} is given twice")
         files[target] = content
@@ -184,7 +211,7 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft, exercise_id: str, root: P
     for mutant in draft.mutants:
         try:
             files[solution / "mutants" / f"{mutant.name}{suffix}"] = apply_mutant(
-                reference, mutant, "c" if c else "python")
+                reference, mutant, profile.name)
         except DraftError as e:
             dropped[mutant.name] = str(e)
     if dropped and len(draft.mutants) - len(dropped) < MIN_MUTANTS:
@@ -195,31 +222,36 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft, exercise_id: str, root: P
     return exercise, solution, dropped
 
 
-def _check_c_shape(draft: CExerciseDraft) -> None:
-    """What a C draft's files must be for its interface, before anything is written: the
-    question in student.c's opening comment; a function exercise's given driver.c and
-    student.h; none for a whole program, whose main is student.c's."""
-    if not PROFILES["c"].question(draft):
-        raise DraftError("student_c must start with the question in a /* ... */ comment, "
+def _check_c_shape(draft: CExerciseDraft | CppExerciseDraft, profile: Profile) -> None:
+    """What a C or C++ draft's files must be for its interface, before anything is written:
+    the question in the student file's opening comment; a function exercise's given driver
+    and student.h; none for a whole program, whose main is the student file's. The messages
+    name the draft's own fields (student_c, driver_c; student_cpp, driver_cpp), as the
+    model that reads them in a repair round knows them."""
+    student, driver, suffix = profile.student_field, profile.driver_field, profile.suffix
+    driver_text = getattr(draft, driver)
+    if not profile.question(draft):
+        raise DraftError(f"{student} must start with the question in a /* ... */ comment, "
                          "with no */ inside it")
-    if draft.metadata.interface == "function" and not (draft.driver_c.strip()
+    if draft.metadata.interface == "function" and not (driver_text.strip()
                                                        and draft.student_h.strip()):
-        raise DraftError("a function exercise needs driver_c (the main that calls the "
+        raise DraftError(f"a function exercise needs {driver} (the main that calls the "
                          "student's functions) and student_h (their prototypes)")
-    if draft.metadata.interface == "file" and (draft.driver_c.strip()
+    if draft.metadata.interface == "file" and (driver_text.strip()
                                                or draft.student_h.strip()):
-        raise DraftError("a whole program (file interface) has its main in student_c: leave "
-                         'driver_c and student_h ""')
+        raise DraftError(f"a whole program (file interface) has its main in {student}: leave "
+                         f'{driver} and student_h ""')
     if draft.metadata.interface == "file" and draft.given_files:
         # One shape at a time: a whole program is student.c alone, which the tests, the
         # question's run command and rule "main" all count on.
-        raise DraftError("a whole program (file interface) is student_c alone: leave "
+        raise DraftError(f"a whole program (file interface) is {student} alone: leave "
                          "given_files empty, or make it a function exercise")
+    name_rule, own = _given_name(suffix), _own_files(suffix)
     for name, content in draft.given_files.items():
-        if not GIVEN_NAME.fullmatch(name) or name in C_OWN_FILES:
-            raise DraftError(f"given file {name!r}: give a plain .c or .h file name (lower-case "
-                             "letters, digits, _), with no folder, and not one of "
-                             + ", ".join(sorted(C_OWN_FILES)))
+        if not name_rule.fullmatch(name) or name in own:
+            raise DraftError(f"given file {name!r}: give a plain {suffix} or .h file name "
+                             "(lower-case letters, digits, _), with no folder, and not one of "
+                             + ", ".join(sorted(own)))
         if not content.strip():
             raise DraftError(f"given file {name!r} is empty")
 
@@ -243,9 +275,10 @@ def escaped_docstring(code: str) -> bool:
     return False
 
 
-def _data_path(name: str) -> PurePosixPath:
+def _data_path(name: str, profile: Profile = PYTHON) -> PurePosixPath:
     """A data file's path inside the exercise folder, or DraftError: no absolute path,
-    no "..", no hidden part, no Python file and none of the exercise's own files."""
+    no "..", no hidden part, no Python file, none of the exercise's own files, and no code
+    file of the draft's language (`profile`)."""
     # Checked after PurePosixPath has normalised it: "./hints.md" is hints.md.
     path = PurePosixPath(name)
     if (path.is_absolute() or ".." in path.parts or not path.parts or name.startswith("~")
@@ -254,11 +287,16 @@ def _data_path(name: str) -> PurePosixPath:
         raise DraftError(f"data file {name!r}: give a relative path inside the exercise "
                          "folder, not a Python file or one of student.py / test_student.py "
                          "/ hints.md / question.md")
-    if path.suffix in (".c", ".h"):
-        # C code goes in its own fields (student_c, driver_c, student_h, given_files), where
-        # the checks and the question see it, never in a data file.
-        raise DraftError(f"data file {name!r}: C code is not a data file; give it in "
-                         "student_c, driver_c, student_h or given_files")
+    # Code goes in its own fields (student_c, driver_c, student_h, given_files; a C++
+    # draft's student_cpp, driver_cpp), where the checks and the question see it, never in
+    # a data file. .c and .h are refused in every language, as they were before C++.
+    language = profile.compiled
+    if path.suffix in {".c", ".h"} | ({language.suffix} if language else set()):
+        title = language.title if language else "C"
+        student = profile.student_field if language else "student_c"
+        driver = profile.driver_field if language else "driver_c"
+        raise DraftError(f"data file {name!r}: {title} code is not a data file; give it in "
+                         f"{student}, {driver}, student_h or given_files")
     return path
 
 
@@ -276,10 +314,11 @@ def _closest(code: str, old: str) -> str:
 
 
 def apply_mutant(reference: str, mutant: MutantDraft, language: str = "python") -> str:
-    """The reference with the mutant's replacements, and its docstring (in C its opening
-    comment) saying the bug."""
+    """The reference with the mutant's replacements, and its docstring (in C and C++ its
+    opening comment) saying the bug."""
     code = reference
-    suffix = ".c" if language == "c" else ".py"
+    found = compiled.get(language)
+    suffix = found.suffix if found else ".py"
     # Each replacement must hit exactly one place, so the mutant is the change it states.
     for r in mutant.replacements:
         count = code.count(r.old)
@@ -290,12 +329,16 @@ def apply_mutant(reference: str, mutant: MutantDraft, language: str = "python") 
         code = code.replace(r.old, r.new)
     if code == reference:
         raise DraftError(f"mutant {mutant.name} changes nothing")
-    if language == "c":
+    if found:
         # A comment, not a docstring, which would not compile; one line in place of the
-        # reference's opening one-line comment, so a diff shows only the bug.
+        # reference's opening one-line comment, so a diff shows only the bug. C++ compiles
+        # the same /* */ comment; its reference may open with a // line instead, which is
+        # replaced too.
         note = f"/* Mutant: {mutant.bug.rstrip('.').replace('*/', '* /')}. */"
         lines = code.splitlines()
-        if lines and lines[0].lstrip().startswith("/*") and lines[0].rstrip().endswith("*/"):
+        first = lines[0].strip() if lines else ""
+        if (first.startswith("/*") and first.endswith("*/")) or (
+                found is compiled.CPP and first.startswith("//")):
             return "\n".join([note, *lines[1:]]) + "\n"
         return f"{note}\n{code}"
     doc = f'"""Mutant: {mutant.bug.rstrip(".")}."""'

@@ -42,8 +42,9 @@ def write_oracle(state: ItemState, deps: Deps) -> ItemState:
         # oracle model never sees the bodies, so its reading stays independent.
         interface, problems = _as_interface(interface), []
     if not question:
-        problems.insert(0, "student.c does not start with a /* ... */ comment: the question "
-                        "goes there" if deps.language == "c"
+        # A compiled language's question is its student file's opening comment.
+        problems.insert(0, f"student{deps.profile.suffix} does not start with a /* ... */ "
+                        "comment: the question goes there" if deps.profile.compiled
                         else "student.py has no module docstring: the question goes there")
     if problems:
         return _oracle_failed(state, "oracle_py must be an interface for another model to "

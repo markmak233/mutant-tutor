@@ -38,6 +38,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from tutor import compiled
 from tutor.config import WORKSPACE_FILE, WorkspaceError, load_env, load_workspace
 from tutor.container import ContainerError, check_course
 from tutor.exchange import AwaitingAnswer
@@ -145,17 +146,19 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _check_language(workspace: Path) -> None:
-    """A C course's exercises are validated only in a container (docs/design/execution.md, "C"): one
-    whose tests would run on this machine fails rule `safe` on every draft, so it stops here,
-    before any model is paid for. ValueError with what to do."""
-    if course_language(workspace) != "c":
+    """A C (or C++) course's exercises are validated only in a container
+    (docs/design/execution.md, "C"): one whose tests would run on this machine fails rule
+    `safe` on every draft, so it stops here, before any model is paid for. ValueError with
+    what to do."""
+    language = compiled.get(course_language(workspace))
+    if language is None:
         return
     with (workspace / WORKSPACE_FILE).open("rb") as f:
         runner = tomllib.load(f).get("isolation", {}).get("runner")
     if runner != "container":
-        raise ValueError('this is a C course, and C exercises are validated only in a '
-                         'container: set [isolation] runner = "container" (the Environment '
-                         "page, step 3) and build the test image")
+        raise ValueError(f'this is a {language.title} course, and {language.title} exercises '
+                         'are validated only in a container: set [isolation] runner = '
+                         '"container" (the Environment page, step 3) and build the test image')
 
 
 def _given(args) -> dict:
