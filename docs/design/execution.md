@@ -315,7 +315,16 @@ themselves, so a cheap layer comes first and a stronger one later.
       suffix in every module that reads it. Checked with a stand-in model: the example
       with its printing moved into a given module goes to a saved exercise through the
       real validator, on the host and in the container (`pytest -m docker`), and such a
-      module that calls `system` is refused. Second, not built, to be designed on its
+      module that calls `system` is refused. C's prompts say what the field is for (an
+      item about a program of several files, else empty; a guard in each header; no part
+      of the answer in a given file; each .c named in `build(...)` and in the question's
+      Run command), and the plan prompt lets a function item ask for given modules in its
+      `notes`, never for a header or a Makefile as the student's file. Not measured: no
+      model has written such an exercise, the regression set cannot ask for one (the
+      synthetic C lectures teach no program of several files), and its baseline had not
+      been run when these parts changed, so the set's first run measures the prompts as
+      they are now. The first real one is a batch on the C course's lecture on several
+      files. Second, not built, to be designed on its
       own: an exercise whose file is the Makefile. Its recipes are shell commands, which a
       learner's own run would execute on their machine, so it needs a static check of its
       own, a way to run `make` in the tests, `make` in the image, and a student's file

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **C exercises on a program of several files.** A function exercise may now give the
+  student more C files than the driver and its header: a module with its header, for
+  lectures on headers, modules, `static` and `extern`. The student still writes
+  `student.c` alone; the given files get the same static check as the driver, and "How
+  to run" names every C file to compile. An exercise whose file is the Makefile is not
+  built yet.
 - **A regression set for C.** `examples/regression/c-workshop.json` holds nine plan items
   over the synthetic C lectures: the same items are generated again when C's prompts
   change, so two versions are compared on the same work. A test reads the set as the

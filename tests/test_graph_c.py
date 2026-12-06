@@ -155,6 +155,23 @@ def test_the_c_system_prompt_is_the_template_filled_with_cs_parts():
     assert "- student_py:" in python and "<lecture>" not in python
 
 
+def test_the_c_prompts_say_when_and_how_to_give_other_files():
+    """given_files is in the draft's schema; the prompts say what it is for, that the tests
+    and the Run command name each .c, and the plan may ask for such an exercise."""
+    system = prompts.system_prompt("", language="c", c_flags=["-Wall"])
+    assert "- given_files: function exercise only" in system
+    assert "student.c stays the one file the student\n  writes" in system
+    assert "then every .c of given_files too, never a header" in system
+    assert "every .c of given_files)" in system  # the question's Run command
+    assert "(student.h, a header of\ngiven_files)" in system  # the code rules
+    assert "given_files" in C.draft_schema["properties"]
+    plan = prompts.plan_spec("c")
+    assert "a function\n  item may give other modules beside the driver" in plan
+    assert "never a\n  header or a Makefile" in plan
+    # Python's prompts never mention it (their pins: tests/test_prompt_pins.py).
+    assert "given_files" not in prompts.system_prompt("") + prompts.PLAN_SPEC
+
+
 def test_what_c_prompts_send_from_outside_is_marked_as_material():
     """The lecture, the previous answer and the validator's report (which quotes what generated
     code printed) are marked, and the system prompt names the marks (owner, 2026-11-07)."""
