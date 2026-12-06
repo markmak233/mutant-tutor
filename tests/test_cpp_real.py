@@ -133,3 +133,46 @@ def test_tutor_test_runs_a_cpp_exercise_in_the_course_image(course, tmp_path, ca
     assert main([str(exercise)]) == 0
     assert "6 passed" in capsys.readouterr().out
     assert containers_left() == ""
+
+
+def test_the_hint_command_reads_gpps_output_in_the_container(course):
+    """The hint command runs where the course's tests run: g++'s and libstdc++'s words give
+    the hints clang's give, and what only Linux reports (the wrong form of delete) has its
+    own."""
+    from tutor.hint.__main__ import hint_for
+
+    root = course / "hint-recent"
+    shutil.copytree(EXAMPLES / "station-recent-readings-cpp", root,
+                    ignore=shutil.ignore_patterns("validation.json"))
+    exercise, solution = root / "exercise", root / "solution"
+    reference = (solution / "reference.cpp").read_text(encoding="utf-8")
+
+    def hint_with(source: str):
+        (exercise / "student.cpp").write_text(source, encoding="utf-8")
+        return hint_for(exercise, say=lambda text: None)
+
+    def changed(old: str, new: str) -> str:
+        assert reference.count(old) == 1, old
+        return reference.replace(old, new)
+
+    logic = hint_with((solution / "mutants" / "m04_integer_division.cpp")
+                      .read_text(encoding="utf-8"))
+    bounds = hint_with((solution / "mutants" / "m01_one_past_the_end.cpp")
+                       .read_text(encoding="utf-8"))
+    # at() throws another type than the driver catches: nobody catches it.
+    uncaught = hint_with(changed('throw std::out_of_range("no reading at that position");',
+                                 'throw std::invalid_argument("no reading there");'))
+    wrong_delete = hint_with(changed("delete[] values_;", "delete values_;"))
+    no_header = hint_with(changed("#include <stdexcept>\n", ""))
+    undefined = hint_with(reference[:reference.index("int RecentReadings::size() const {")]
+                          + reference[reference.index("int RecentReadings::at("):])
+
+    assert (logic.layer, logic.key) == ("mutant", "m04_integer_division")
+    assert bounds.key == "c-bounds" and "of student.cpp, in RecentReadings::add(int)" in bounds.text
+    assert uncaught.key == "cpp-uncaught", uncaught
+    assert "std::invalid_argument (no reading there)" in uncaught.text
+    assert wrong_delete.key == "cpp-wrong-delete", wrong_delete
+    assert "of student.cpp, in RecentReadings::~RecentReadings()" in wrong_delete.text
+    assert no_header.key == "cpp-header" and "#include <stdexcept>" in no_header.text, no_header
+    assert undefined.key == "c-undefined" and "RecentReadings::size() const" in undefined.text
+    assert containers_left() == ""

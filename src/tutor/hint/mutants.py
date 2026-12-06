@@ -21,6 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from tutor import compiled
 from tutor.execution import RunResult, copied_files
 from tutor.validation.checks import failure_blocks
 from tutor.validation.exercise import ExerciseFiles
@@ -30,11 +31,14 @@ Signature = dict[str, list[str]]  # failing test -> its assertion lines, normali
 _ADDRESS = re.compile(r"0x[0-9a-f]+")
 _DURATION = re.compile(r"\d+\.\d+s\b")
 _LINK = re.compile(r"^(?:so|and so|which means|meaning)\s+")
-# C runs: a sanitizer's process id ("==1234==") and the folders before a C file's name
-# ("/tmp/tutor-run-x/student.c:14") differ between two runs of the same mistake.
+# C and C++ runs: a sanitizer's process id ("==1234==") and the folders before a source
+# file's name ("/tmp/tutor-run-x/student.c:14", "student.cpp:14") differ between two runs
+# of the same mistake.
 _PROCESS_ID = re.compile(r"==\d+==")
-_C_FOLDERS = re.compile(r"(?<![\w.])/[^\s:'\"]*/(?=[\w.-]+\.[ch]:\d)")
+_C_FOLDERS = re.compile(r"(?<![\w.])/[^\s:'\"]*/(?=[\w.-]+\.(?:cpp|[ch]):\d)")
 _C_MUTANT = re.compile(r"/\*\s*Mutant:\s*(.*?)\s*\*/", re.S)
+# A hand-written C++ mutant may say its bug in a // line instead.
+_CPP_MUTANT = re.compile(r"^[ \t]*//[ \t]*(Mutant:[^\n]*)", re.M)
 
 
 def signature(output: str) -> Signature:
@@ -116,10 +120,13 @@ def indistinguishable(mutants: dict[str, Signature]) -> list[tuple[str, str]]:
 
 def bug_of(mutant: Path) -> tuple[str, str]:
     """(the bug, what goes wrong) from the mutant's docstring "Mutant: <bug>, <effect>.",
-    or a C mutant's comment "/* Mutant: <bug>, <effect>. */"."""
+    or a C or C++ mutant's comment "/* Mutant: <bug>, <effect>. */" (in C++ also
+    "// Mutant: <bug>, <effect>.")."""
     source = mutant.read_text(encoding="utf-8")
-    if mutant.suffix == ".c":
+    if language := compiled.of_suffix(mutant.suffix):
         found = _C_MUTANT.search(source)
+        if not found and language is compiled.CPP:
+            found = _CPP_MUTANT.search(source)
         doc = " ".join(found[1].split()) if found else ""
     else:
         try:

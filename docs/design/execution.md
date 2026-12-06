@@ -717,8 +717,15 @@ themselves, so a cheap layer comes first and a stronger one later.
     own files and metadata, so it is built and tested on the hand-written examples first,
     and no button of a C++ batch is broken on the day one can be generated. Built: `tutor
     test` runs a student.cpp with C++'s flags (it asks for `[languages.cpp]`, as it asks
-    for `[languages.c]`), and the exercise page names student.cpp. To build: hints (an
-    uncaught exception), the judge, held-out solutions. (5) `[languages.cpp]` opened, with
+    for `[languages.c]`), and the exercise page names student.cpp. The hint command has
+    C's rules in C++'s words, with C's keys where the mistake is the same, read by patterns
+    of C++'s own (gcc's sanitizer library is C++, and C's patterns must go on passing its
+    .cpp frames by; a C++ report's place is its first frame outside the standard library),
+    and four of its own, each written from output measured with clang and with g++ 14: an
+    exception nobody caught (the two standard libraries word it differently), the wrong
+    form of delete (reported at run time only on Linux), a member function declared and
+    never defined, and the header g++ says a name needs. To build: the judge, held-out
+    solutions. (5) `[languages.cpp]` opened, with
     what hangs on a course's languages (`languages.LANGUAGES`, which the page's "Add a
     language", doctor's parts and the host setup page all read, so none of them can show
     C++ earlier): the Environment page's language part (adding and removing C++, its flags

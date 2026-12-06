@@ -25,6 +25,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from tutor import compiled
 from tutor.attempts import ATTEMPTS_FILE, exercise_of
 from tutor.config import WorkspaceError, load_env, load_workspace
 from tutor.container import ContainerError
@@ -65,7 +66,7 @@ def hint_for(exercise_dir: Path, run_tests=run_pytest, say=print,
     def run(candidate: Path):
         return run_tests(ex.run_files(candidate), timeout, env)
 
-    student = exercise_dir / ex.student_file  # student.py, or student.c in a C exercise
+    student = exercise_dir / ex.student_file  # student.py, student.c or student.cpp
     result = run(student)
     if result.outcome is Outcome.PASSED:
         return None
@@ -86,7 +87,7 @@ def hint_for(exercise_dir: Path, run_tests=run_pytest, say=print,
             say(f"(note on the exercise: its tests cannot tell {a} from {b})")
     found = mutants.matches(mutants.signature(result.output), known)
     exact = [m for m in found if m.exact]
-    files = {path.stem: path for path in ex.mutants}  # mutants/<name>.py or .c
+    files = {path.stem: path for path in ex.mutants}  # mutants/<name>.py, .c or .cpp
     if len(exact) > 1:
         # The tests cannot tell these mistakes apart, so neither can a hint.
         described = [mutants.bug_of(files[m.mutant]) for m in exact]
@@ -209,8 +210,8 @@ def main(argv: list[str] | None = None) -> int:
     except (ExerciseError, ContainerError) as e:
         print(f"stopped: {e}", file=sys.stderr)
         return 1
-    # Partitions matter to Spark and MRJob exercises, not to C ones.
-    passed = ("every test passes" if student_path(exercise_dir).suffix == ".c" else
+    # Partitions matter to Spark and MRJob exercises, not to C or C++ ones.
+    passed = ("every test passes" if compiled.of_suffix(student_path(exercise_dir).suffix) else
               "every test passes; also try TUTOR_PARTITIONS=4 pytest test_student.py")
     print(passed if hint is None else f"hint: {hint.text}")
     if hint and hint.key.startswith("level-") and hint.key != "level-3":

@@ -8,6 +8,13 @@ A C exercise has rules of its own (C_RULES): the compiler's first error, a missi
 or prototype, a function that is not defined, a program that never finishes, and what the
 sanitizers report (an index outside an array, memory used after free, a bad pointer,
 integer overflow, ...), read from the run's output the way testkit_c words it.
+
+A C++ exercise has C's rules reworded for C++ (CPP_RULES: new and delete for malloc and
+free), read with patterns of their own (file names ending in .cpp, function names such as
+`Trip::add(int)` in a sanitizer's stack), and what only C++ has: an exception nobody
+caught, memory given back with the wrong form of delete, a member function that is declared
+and never defined, and the header g++ says a name needs. Each pattern was written from
+output measured with clang (macOS) and g++ 14 (the test image) on 2026-12-06.
 """
 
 from __future__ import annotations
@@ -17,6 +24,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from tutor import compiled
 from tutor.validation import csource
 from tutor.validation.api import find_violations
 
@@ -100,8 +108,8 @@ def first_rule(source: str, output: str, constraints: dict, mode: str,
                language: str = "python") -> Hint | None:
     """The first rule that applies, or None. A forbidden API comes after the source-level
     rules (the code must parse) and before the run's errors."""
-    if language == "c":
-        return _first_c_rule(source, output, constraints, mode)
+    if compiled.get(language):  # C and C++: the compiler's and the sanitizers' rules
+        return _first_c_rule(source, output, constraints, mode, language)
     for rule in RULES[:2]:
         if (detail := rule.found(source, output)):
             return _hint(rule, detail, mode)
@@ -147,16 +155,18 @@ _C_ASAN = re.compile(r"(?:ERROR|SUMMARY): (?:Address|Leak)Sanitizer:? (?:attempt
 _STUDENT_FILES = ("student.c", "student.h")
 
 
-def _c_place(output: str) -> str:
+def _c_place(output: str, cpp: bool = False) -> str:
     """Where a sanitizer's report points: the first frame in the student's own file, else
     the first in any C file (driver.c, given), e.g. "line 14 of student.c, in read_readings";
-    "" when the report names none."""
-    frames = [(m[1], m[2], m[3]) for m in _C_FRAME.finditer(output)]
+    "" when the report names none. `cpp`: a C++ run's output (_cpp_frames)."""
+    frames = _cpp_frames(output) if cpp else [(m[1], m[2], m[3])
+                                              for m in _C_FRAME.finditer(output)]
     if not frames:
-        if found := _C_UBSAN.search(output):
+        if found := (_CPP_UBSAN if cpp else _C_UBSAN).search(output):
             return f"line {found[2]} of {found[1]}"
         return ""
-    function, file, line = next((f for f in frames if f[1] in _STUDENT_FILES), frames[0])
+    own = _CPP_STUDENT_FILES if cpp else _STUDENT_FILES
+    function, file, line = next((f for f in frames if f[1] in own), frames[0])
     return f"line {line} of {file}, in {function}"
 
 
@@ -193,27 +203,35 @@ def _c_undefined(_source: str, output: str) -> str | None:
     return None
 
 
-def _c_compile(_source: str, output: str) -> str | None:
-    if found := _C_ERROR.search(output):
-        # gcc quotes with ‘ ’ in a UTF-8 locale and with ' ' in the C locale (clang always
-        # with ' '), so one mistake reads the same on every machine.
-        message = found[3].strip().replace("‘", "'").replace("’", "'")
-        return f"line {found[2]} of {found[1]}: {message}"
-    return None
+def _compile_error(error: re.Pattern) -> Callable[[str, str], str | None]:
+    """A finder for the compiler's first error, by the language's pattern (_C_ERROR,
+    _CPP_ERROR): its line, file and message."""
+    def found(_source: str, output: str) -> str | None:
+        if hit := error.search(output):
+            # gcc quotes with ‘ ’ in a UTF-8 locale and with ' ' in the C locale (clang
+            # always with ' '), so one mistake reads the same on every machine.
+            message = hit[3].strip().replace("‘", "'").replace("’", "'")
+            return f"line {hit[2]} of {hit[1]}: {message}"
+        return None
+    return found
 
 
-def _c_report(pattern: str) -> Callable[[str, str], str | None]:
+_c_compile = _compile_error(_C_ERROR)
+
+
+def _c_report(pattern: str, cpp: bool = False) -> Callable[[str, str], str | None]:
     """A finder for the sanitizer reports `pattern` matches (ASan's kind or UBSan's
-    message); its detail is where the report points."""
+    message); its detail is where the report points. `cpp`: read a C++ run's output."""
     regex = re.compile(pattern)
+    ubsan = _CPP_UBSAN if cpp else _C_UBSAN
 
     def found(_source: str, output: str) -> str | None:
         kinds = [m[1] for m in _C_ASAN.finditer(output)] + [m[3] for m in
-                                                             _C_UBSAN.finditer(output)]
+                                                             ubsan.finditer(output)]
         hit = next((kind for kind in kinds if regex.search(kind)), None)
         if hit is None:
             return None
-        return _c_place(output) or "where the report points"
+        return _c_place(output, cpp) or "where the report points"
     return found
 
 
@@ -265,16 +283,149 @@ C_RULES = [
 _C_SOURCE_RULES = 4  # full-width and the compiler's errors come before a forbidden function
 
 
-def _first_c_rule(source: str, output: str, constraints: dict, mode: str) -> Hint | None:
-    for rule in C_RULES[:_C_SOURCE_RULES]:
+# --- C++ exercises (docs/design/execution.md, "Languages in the plan") ----------------------------
+# Patterns of their own, not C's widened: gcc's sanitizer library is C++ too
+# ("asan_malloc_linux.cpp:69" in a C run's stack), and C's patterns must go on passing it by.
+_CPP_FOLDER = r"((?:[^\s:'\"`]*/)?)"
+_CPP_NAME = r"([\w.-]+\.(?:cpp|h))"
+_CPP_ERROR = re.compile(r"(?:[^\s:'\"`]*/)?" + _CPP_NAME
+                        + r":(\d+):\d+: (?:fatal )?error: ([^\n]+)")
+_CPP_UBSAN = re.compile(r"(?:[^\s:'\"`]*/)?" + _CPP_NAME + r":(\d+):\d+: runtime error: ([^\n]+)")
+# One frame: "#1 0xaaaa in RecentReadings::add(int) /tmp/x/student.cpp:14". The function may
+# hold spaces, colons and brackets (templates), so it is everything up to the file.
+_CPP_FRAME = re.compile(r"#\d+ 0x[0-9a-f]+ in (.+?) " + _CPP_FOLDER + _CPP_NAME + r":(\d+)")
+_CPP_STUDENT_FILES = ("student.cpp", "student.h")
+# Where the standard library and the sanitizers' own code live, as a frame's folder shows it.
+_CPP_LIBRARY = re.compile(r"^/usr/|libsanitizer|/c\+\+/|/include/")
+# The header g++ names for a name used without it: "note: ‘std::cout’ is defined in header
+# ‘<iostream>’; this is probably fixable by adding ‘#include <iostream>’". clang has no such note.
+_CPP_HEADER_NOTE = re.compile(r"note: [‘'](.+?)[’'] is defined in header [‘']<([\w./]+)>[’']")
+# The linker, with C++ names: gcc "undefined reference to `Trip::total() const'", macOS
+# '"Trip::total() const", referenced from'.
+_CPP_UNDEFINED = re.compile(r"undefined reference to [`‘']([^’'\n]+)[’']"
+                            r'|"([^"\n]+)", referenced from')
+# An exception nobody caught: libstdc++ (g++) "terminate called after throwing an instance of
+# 'std::out_of_range'" then "  what():  <message>"; libc++ (clang) "terminating due to
+# uncaught exception of type std::out_of_range: <message>". pytest puts "E " before each line.
+_CPP_UNCAUGHT_GCC = re.compile(r"terminate called after throwing an instance of '([^'\n]+)'"
+                               r"(?:\n[E ]*what\(\):[ \t]*([^\n]*))?")
+_CPP_UNCAUGHT_CLANG = re.compile(r"terminating due to uncaught exception of type "
+                                 r"([\w:<>, ]+?)(?:: ([^\n]*))?$", re.MULTILINE)
+
+
+def _cpp_frames(output: str) -> list[tuple[str, str, str]]:
+    """(function, file, line) of a C++ sanitizer report's frames in the exercise's own
+    code: the standard library's and the sanitizers' frames are left out, so a report whose
+    first frame is `operator delete` or `std::vector<int>::at` points at the code that
+    called it."""
+    return [(m[1], m[3], m[4]) for m in _CPP_FRAME.finditer(output)
+            if not _CPP_LIBRARY.search(m[2])
+            and (m[3] in _CPP_STUDENT_FILES or m[3].endswith(".cpp"))]
+
+
+def _cpp_header(_source: str, output: str) -> str | None:
+    """g++ says which header a name needs; the place is its first error's."""
+    note = _CPP_HEADER_NOTE.search(output)
+    error = _CPP_ERROR.search(output)
+    if not note or not error:
+        return None
+    return (f"line {error[2]} of {error[1]}: `{note[1]}` is used without its header; add "
+            f"#include <{note[2]}> at the top")
+
+
+def _cpp_undefined(_source: str, output: str) -> str | None:
+    if found := _CPP_UNDEFINED.search(output):
+        return found[1] or found[2]
+    return None
+
+
+def _cpp_uncaught(_source: str, output: str) -> str | None:
+    """The exception's type and its message, e.g. "std::invalid_argument (bad n)"."""
+    found = _CPP_UNCAUGHT_GCC.search(output) or _CPP_UNCAUGHT_CLANG.search(output)
+    if not found:
+        return None
+    message = (found[2] or "").strip()
+    return found[1].strip() + (f" ({message})" if message else "")
+
+
+# C's rules in C++'s words, in C's order, with C's keys where the mistake is the same (the
+# attempt log counts mistakes by key), and C++'s own between them.
+CPP_RULES = [
+    Rule("full-width", "a full-width character where C++ needs ASCII ({detail}); switch the "
+         "input method to English for code", "a character C++ cannot read", _c_full_width),
+    Rule("cpp-header", "{detail}", "a name used without its header", _cpp_header),
+    Rule("c-undefined", "`{detail}` is declared and called but not defined anywhere: define "
+         "it in student.cpp with the same name, parameters and `const` as in student.h, and "
+         "the class's name in front of a member function (`Trip::add`)",
+         "a function that is not defined", _cpp_undefined),
+    Rule("c-compile", "the code does not compile: {detail}. Fix the first error first: later "
+         "ones often follow from it", "a compile error", _compile_error(_CPP_ERROR)),
+    # A forbidden function comes here (source rules first, then the run's errors).
+    Rule("c-timeout", "the program did not finish: a loop whose condition never becomes "
+         "false, or a read waiting for input the test does not give (is the end of the input "
+         "handled?)", "a program that does not finish",
+         _in_output(r"did not finish within")),
+    # Before the crash rule below: an uncaught exception ends the program by SIGABRT.
+    Rule("cpp-uncaught", "an exception nobody caught ended the program: {detail}. Find what "
+         "threw it: a `throw` of your own that the question does not ask for, or a call that "
+         "throws on a bad value (`.at()` with a position outside the container throws "
+         "std::out_of_range)", "an exception that is not caught", _cpp_uncaught),
+    Rule("c-bounds", "{detail}: an index outside an array or a vector (the sanitizer stopped "
+         "it there). A container of n elements has positions 0 to n - 1: check the loop's "
+         "bounds against its size", "an index outside an array or a vector",
+         _c_report(r"buffer-overflow|buffer-underflow|container-overflow|out of bounds", True)),
+    Rule("c-use-after-free", "{detail}: memory is used after delete gave it back (or "
+         "through a reference or iterator to something that is gone); use it first, delete "
+         "it last", "memory used after it was given back",
+         _c_report(r"use-after-free|use-after-return|use-after-scope", True)),
+    Rule("cpp-wrong-delete", "{detail}: memory from new[] is given back with delete, or "
+         "memory from new with delete[]; an array made with new[] needs delete[]",
+         "the wrong form of delete", _c_report(r"alloc-dealloc-mismatch", True)),
+    Rule("c-double-free", "{detail}: the same memory is deleted twice (two objects that "
+         "own one array, after a copy?), or memory new did not give is deleted; delete each "
+         "block exactly once", "a wrong delete",
+         _c_report(r"double-free|bad-free|free on address", True)),
+    Rule("c-bad-pointer", "{detail}: a null or invalid pointer is followed. Check it points "
+         "at an object before using it: was it set, or is it still nullptr?",
+         "a bad pointer", _c_report(r"SEGV|null pointer|misaligned address", True)),
+    Rule("c-stack-overflow", "{detail}: the stack ran out, usually a recursion that never "
+         "reaches its base case (or a very large local array)", "a stack overflow",
+         _c_report(r"stack-overflow", True)),
+    Rule("c-leak", "{detail}: memory from new is never deleted; delete it once you are done "
+         "with it (in the destructor, when a class owns it)", "memory not given back",
+         _c_report(r"^detected$", True)),
+    Rule("c-overflow", "{detail}: an int result goes past the largest int; use a wider type "
+         "(long long) or check before it overflows", "an integer overflow",
+         _c_report(r"signed integer overflow", True)),
+    Rule("c-division", "{detail}: a division by zero; check the divisor first (an empty "
+         "input?)", "a division by zero", _c_report(r"division by zero", True)),
+    Rule("c-shift", "{detail}: a shift by a negative amount or by the type's width or more",
+         "a bad shift", _c_report(r"shift exponent|left shift of", True)),
+    Rule("c-undefined-behaviour", "{detail}: undefined behaviour, which the sanitizer "
+         "stopped; read its message in the test output", "undefined behaviour",
+         _c_report(r".", True)),
+    Rule("c-crash", "the program was killed by {detail}: a bad pointer or index is the usual "
+         "cause", "a crash", _in_output(r"SIG(?:SEGV|BUS|ABRT|FPE)")),
+]
+_CPP_SOURCE_RULES = 4  # as C's: the compiler's and the linker's errors come first
+
+
+def _first_c_rule(source: str, output: str, constraints: dict, mode: str,
+                  language: str = "c") -> Hint | None:
+    """The first of the language's rules that applies ("c": C_RULES, "cpp": CPP_RULES), a
+    forbidden function between the source rules and the run's errors."""
+    rules, source_rules = ((CPP_RULES, _CPP_SOURCE_RULES) if language == "cpp"
+                           else (C_RULES, _C_SOURCE_RULES))
+    for rule in rules[:source_rules]:
         if (detail := rule.found(source, output)):
             return _hint(rule, detail, mode)
     banned = constraints.get("forbidden_calls") or []
-    if banned and (violations := csource.find_violations(source, {"forbidden_calls": banned})):
+    if banned and (violations := csource.find_violations(source, {"forbidden_calls": banned},
+                                                         language)):
         text = (f"this exercise does not allow it: {violations[0]}" if mode == "learn"
                 else "a function this exercise does not allow")
         return Hint("rule", "forbidden-api", text)
-    for rule in C_RULES[_C_SOURCE_RULES:]:
+    for rule in rules[source_rules:]:
         if (detail := rule.found(source, output)):
             return _hint(rule, detail, mode)
     return None

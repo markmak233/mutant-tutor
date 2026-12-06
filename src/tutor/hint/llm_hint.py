@@ -23,7 +23,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 
-from tutor import llm
+from tutor import compiled, llm
 from tutor.hint.rules import Hint
 from tutor.validation import csource
 from tutor.validation.checks import failure_excerpt
@@ -141,6 +141,8 @@ def system_prompt(mode: str, level: int) -> str:
 STUDENT_HEADING = {
     "python": "## student.py (the question is its docstring; the rest is the student's code)",
     "c": "## student.c (the question is its opening comment; the rest is the student's code)",
+    "cpp": "## student.cpp (the question is its opening comment; the rest is the student's "
+           "code)",
 }
 
 
@@ -206,8 +208,8 @@ def _squash(text: str) -> str:
 
 def _code_lines(source: str, language: str = "python") -> list[str]:
     """The reference's lines without comments or blank lines, spaces removed."""
-    if language == "c":
-        # C comments (// and /* */, the question among them) are blanked, lines kept.
+    if compiled.get(language):
+        # C and C++ comments (// and /* */, the question among them) are blanked, lines kept.
         return [_squash(line) for line in csource.without_comments(source).splitlines()
                 if line.strip()]
     lines = []
