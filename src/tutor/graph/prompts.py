@@ -18,13 +18,14 @@ import re
 from collections.abc import Iterable
 from pathlib import Path
 
-from tutor.graph.prompt_parts import LanguagePrompts, c, python
+from tutor.graph.prompt_parts import LanguagePrompts, c, cpp, python
 from tutor.graph.state import PlanItem
 from tutor.llm import Prompt
 from tutor.validation.safety import CORE_IMPORTS
 
 # Each language's parts, by the name its graph/languages.py Profile has.
-LANGUAGES: dict[str, LanguagePrompts] = {"python": python.PROMPTS, "c": c.PROMPTS}
+LANGUAGES: dict[str, LanguagePrompts] = {"python": python.PROMPTS, "c": c.PROMPTS,
+                                         "cpp": cpp.PROMPTS}
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "examples"
 # The example shown for each (framework, interface): the closest hand-made, validated

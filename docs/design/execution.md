@@ -699,7 +699,17 @@ themselves, so a cheap layer comes first and a stronger one later.
     "C++ compiler (g++)", takes a g++ of another version or make on this machine as
     differing, not missing, and starts its version box at the major, all as for gcc.
     (3) generation, with prompt parts of its own and a regression set over the synthetic
-    lectures. (4) with `[languages.cpp]` opened, what hangs on a course's languages
+    lectures. Built except the regression set: plan and draft models of C++'s own
+    (`CppExerciseDraft`: student_cpp, student_h, driver_cpp, given_files, reference_cpp), so
+    C's schemas keep their text; a profile names the draft's fields, and writing a draft
+    out, its shape check and applying a mutant read the profile (`graph/drafts.py`);
+    `prompt_parts/cpp.py` fills the one template, sharing with C by import what does not
+    differ (the marks on outside text, the test kit's API, the rule-3 hint), and names what
+    the static check refuses in C++. A class the student implements is declared in
+    student.h. What a C course sends is unchanged, pinned by one hash
+    (`tests/test_graph_cpp.py`). Until (4) only a caller that names the language reaches
+    it: a stand-in model's C++ draft is generated, validated by g++ in a container and
+    saved (`pytest -m docker`). (4) with `[languages.cpp]` opened, what hangs on a course's languages
     (`languages.LANGUAGES`, which the page's "Add a language", doctor's parts and the host
     setup page all read, so none of them can show C++ earlier): the Environment page's
     language part (adding and removing C++, its flags and headers, VS Code's C++ standard),

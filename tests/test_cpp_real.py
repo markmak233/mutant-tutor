@@ -80,3 +80,24 @@ def test_a_new_that_is_never_deleted_fails_a_run_that_asks_for_the_check(course)
     assert (result.counts.passed, result.counts.failed) == (1, 1)
     assert "LeakSanitizer: detected memory leaks" in result.output
     assert containers_left() == ""
+
+
+def test_a_generated_cpp_item_is_validated_in_the_container_and_saved(course):
+    """Generation's path with the language named (no course can declare C++ yet): a model's
+    reply (a stand-in) is written out, validated by g++ in the course's container, and
+    saved."""
+    pytest.importorskip("langgraph")
+    import json
+
+    from test_graph_cpp import ITEM, FakeModel, class_draft, cpp_course, cpp_deps
+
+    from tutor.graph.build import build_item
+
+    d = cpp_deps(cpp_course(course), FakeModel(json.dumps(class_draft())))
+
+    final = build_item(d).invoke({"item": ITEM})
+
+    assert final["outcome"] == "saved", final.get("failure")
+    saved = d.batch_dir / "exercises" / "recent-readings"
+    assert (saved / "driver.cpp").is_file() and (saved / "student.h").is_file()
+    assert containers_left() == ""
