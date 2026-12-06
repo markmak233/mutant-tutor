@@ -101,3 +101,35 @@ def test_a_generated_cpp_item_is_validated_in_the_container_and_saved(course):
     saved = d.batch_dir / "exercises" / "recent-readings"
     assert (saved / "driver.cpp").is_file() and (saved / "student.h").is_file()
     assert containers_left() == ""
+
+
+def test_tutor_test_runs_a_cpp_exercise_in_the_course_image(course, tmp_path, capsys):
+    """The learner's command on a C++ exercise: the skeleton fails its tests and the attempt
+    keeps a .cpp snapshot; the finished file passes. The course here declares C++ (the
+    command asks for the declaration, which no page can write yet) and has the same name and
+    [requires] as the fixture's, so it runs in the image built above."""
+    import json
+
+    from tutor.test_command import main
+
+    root = tmp_path / "learner"
+    exercise = root / "batches" / "b" / "exercises" / "rain"
+    shutil.copytree(EXAMPLES / "station-rain-summary-cpp" / "exercise", exercise)
+    (root / "workspace.toml").write_text(
+        (course / "workspace.toml").read_text(encoding="utf-8") + "[languages.cpp]\n",
+        encoding="utf-8")
+    skeleton = (exercise / "student.cpp").read_bytes()
+
+    assert main([str(exercise)]) == 1
+    [line] = [json.loads(row) for row in (root / "attempts" / "attempts.jsonl")
+              .read_text(encoding="utf-8").splitlines()]
+    assert (line["result"], line["passed"], line["failed"]) == ("failed", 1, 5)
+    assert line["code"].endswith(".cpp")
+    assert (root / "attempts" / line["code"]).read_bytes() == skeleton
+    assert (exercise / "student.cpp").read_bytes() == skeleton  # the run changed nothing
+
+    shutil.copy(EXAMPLES / "station-rain-summary-cpp" / "solution" / "reference.cpp",
+                exercise / "student.cpp")
+    assert main([str(exercise)]) == 0
+    assert "6 passed" in capsys.readouterr().out
+    assert containers_left() == ""

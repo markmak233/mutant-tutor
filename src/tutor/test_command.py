@@ -15,13 +15,14 @@ import tomllib
 import warnings
 from pathlib import Path
 
-from tutor import execution
+from tutor import compiled, execution
 from tutor.attempt_records import Tally, write_attempt
 from tutor.attempt_transport import EVENT_FILE
 from tutor.attempts import exercise_of
 from tutor.config import WorkspaceError, load_workspace
 from tutor.container import ContainerError, image_for
-from tutor.testkit_c import C_FLAGS_ENV, DEFAULT_FLAGS, course_flags
+from tutor.languages import CODE_SUFFIX
+from tutor.testkit_c import C_FLAGS_ENV, course_flags
 from tutor.validation.safety import config_files
 
 DEFAULT_TIMEOUT_S = 300.0
@@ -62,9 +63,12 @@ def _course(exercise: Path):
 
 def _files(exercise: Path) -> tuple[dict[str, Path], str]:
     """Select only practice input; refuse config, links and credentials before copying."""
-    students = [name for name in ("student.py", "student.c") if (exercise / name).is_file()]
+    # One student file, in one of the languages an exercise can be in (student.py,
+    # student.c, student.cpp): two would leave open which one the tests are for.
+    known = [f"student{suffix}" for suffix in CODE_SUFFIX.values()]
+    students = [name for name in known if (exercise / name).is_file()]
     if len(students) != 1 or not (exercise / "test_student.py").is_file():
-        raise ValueError("need test_student.py and exactly one student.py or student.c")
+        raise ValueError(f"need test_student.py and exactly one of {', '.join(known)}")
     files = {p.name: p for p in sorted(exercise.iterdir())
              if not p.name.startswith(".") and p.name not in _EXCLUDED
              and p.suffix not in (".pyc", ".o", ".exe")}
@@ -128,11 +132,17 @@ def main(argv: list[str] | None = None, *, run_tests=None) -> int:
         if partitions <= 0:
             raise ValueError("TUTOR_PARTITIONS must be a positive integer")
         env = {"TUTOR_PARTITIONS": str(partitions)}
-        if student.endswith(".c"):
-            if "c" not in data.get("languages", {}):
-                raise ValueError("C practice requires [languages.c] in workspace.toml")
-            flags = course_flags(exercise)
-            env[C_FLAGS_ENV] = json.dumps(list(DEFAULT_FLAGS) if flags is None else flags)
+        # A compiled exercise (student.c, student.cpp): the course must have declared its
+        # language, and the tests compile with that language's flags, the course's own or
+        # the defaults, as validation does.
+        language = compiled.of_suffix(Path(student).suffix)
+        if language:
+            if language.key not in data.get("languages", {}):
+                raise ValueError(f"{language.title} practice requires [languages.{language.key}] "
+                                 "in workspace.toml")
+            flags = course_flags(exercise, language)
+            env[C_FLAGS_ENV] = json.dumps(list(language.default_flags) if flags is None
+                                          else flags)
         options = execution.LearnerOptions(student, args.selection, -1 if args.q else args.v)
         image = image_for(files.values())
         print(f"{workspace.course}: {identity[0]}/{identity[1]}; image {image}; "

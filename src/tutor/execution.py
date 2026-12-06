@@ -28,6 +28,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
+from tutor import compiled
 from tutor.attempt_transport import EVENT_FILE, EXPORT_ENV, LearnerData, read_events
 from tutor.container import ContainerError, image_for, image_problem, run_command
 from tutor.image_recipe import runner_uid
@@ -62,6 +63,11 @@ _slots_lock = threading.Lock()
 # macOS, and validated with 120 s. TUTOR_TIMEOUT_FACTOR overrides it (read at every run).
 TIMEOUT_FACTOR_ENV = "TUTOR_TIMEOUT_FACTOR"
 WINDOWS_TIMEOUT_FACTOR = 4.0
+
+# The file a learner's run tests, by the exercise's language: student.py, student.c,
+# student.cpp.
+STUDENT_FILES = ("student.py", *(f"student{language.suffix}"
+                                 for language in compiled.LANGUAGES.values()))
 
 
 def timeout_factor() -> float:
@@ -164,7 +170,8 @@ def run_pytest(
     a verdict on the code, so it must not come back as a failed run.
     """
     image = image_for(files.values())
-    if learner and (not image or learner.student_file not in ("student.py", "student.c")):
+    # A learner's run names its student file: one of the languages' (student.py, .c, .cpp).
+    if learner and (not image or learner.student_file not in STUDENT_FILES):
         raise ContainerError("learner runs require a container course and a student file")
     with _slot(heavy), tempfile.TemporaryDirectory(prefix="tutor-run-") as tmp:
         workdir = _copy_in(files, Path(tmp))

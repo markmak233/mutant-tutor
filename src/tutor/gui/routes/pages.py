@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from flask import Flask, abort, redirect, render_template, request, url_for
 
+from tutor import compiled
 from tutor.gui import (
     after_checks,
     course_setup,
@@ -123,7 +124,10 @@ def register(app: Flask) -> None:
                                # "Run my tests" only where tutor test works: a container
                                # course (owner, 2026-11-10); a host course runs pytest.
                                in_container=environment.runner(course) == "container",
-                               question_in=("the opening comment" if student.endswith(".c")
+                               # A compiled language's question is its student file's
+                               # opening comment (student.c, student.cpp).
+                               question_in=("the opening comment"
+                                            if compiled.of_suffix(student_path(folder).suffix)
                                             else "the docstring"),
                                rating=rating, can_rate=ratings.can_rate(row.status, rating),
                                rating_points=ratings.POINTS, remark_max=ratings.REMARK_MAX)

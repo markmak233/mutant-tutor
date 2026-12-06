@@ -712,13 +712,18 @@ themselves, so a cheap layer comes first and a stronger one later.
     saved (`pytest -m docker`). `examples/regression/cpp-workshop.json` is ten plan items
     over the synthetic lectures (four whole programs, six function exercises, two of them
     on a class and one a debugging exercise); its first run, which is also the first time a
-    real model reads the C++ prompts, waits for (4). (4) with `[languages.cpp]` opened, what hangs on a course's languages
-    (`languages.LANGUAGES`, which the page's "Add a language", doctor's parts and the host
-    setup page all read, so none of them can show C++ earlier): the Environment page's
-    language part (adding and removing C++, its flags and headers, VS Code's C++ standard),
-    doctor's C++ part with a smoke example, the host setup page, and the compiler in the
-    requirements a model reads from lectures. (5) the learner's side: `tutor test`, hints
-    (an uncaught exception), the judge, held-out solutions.
+    real model reads the C++ prompts, waits for (5). (4) the learner's side, before a
+    course can declare C++ (reordered 2026-12-06): each of these works from an exercise's
+    own files and metadata, so it is built and tested on the hand-written examples first,
+    and no button of a C++ batch is broken on the day one can be generated. Built: `tutor
+    test` runs a student.cpp with C++'s flags (it asks for `[languages.cpp]`, as it asks
+    for `[languages.c]`), and the exercise page names student.cpp. To build: hints (an
+    uncaught exception), the judge, held-out solutions. (5) `[languages.cpp]` opened, with
+    what hangs on a course's languages (`languages.LANGUAGES`, which the page's "Add a
+    language", doctor's parts and the host setup page all read, so none of them can show
+    C++ earlier): the Environment page's language part (adding and removing C++, its flags
+    and headers, VS Code's C++ standard), doctor's C++ part with a smoke example, the host
+    setup page, and the compiler in the requirements a model reads from lectures.
   - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
     differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
     test with JUnit, which bears on whether tests stay pytest.

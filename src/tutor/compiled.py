@@ -66,6 +66,12 @@ def get(key: object) -> Compiled | None:
     return LANGUAGES.get(key) if isinstance(key, str) else None
 
 
+def of_suffix(suffix: str) -> Compiled | None:
+    """The language whose code files end in `suffix` (".c", ".cpp"); None for any other."""
+    return next((language for language in LANGUAGES.values() if language.suffix == suffix),
+                None)
+
+
 def of_sources(sources: Iterable[str]) -> Compiled:
     """The language a build of `sources` (file names) is in: C++ when one of them is a .cpp
     file, else C. ValueError when .c and .cpp files are mixed: one compiler builds one
