@@ -69,6 +69,16 @@ def test_comparison_uses_course_results_and_reports_unknown_separately(tmp_path)
     assert all(r["state"] == "unknown" for r in image_records.comparison(ws, data, []))
 
 
+def test_gxx_is_compared_with_the_images_gcc_version(tmp_path):
+    """g++ has gcc's version in the image (one Debian package set), so the record keeps its
+    shape: [requires] gxx reads the measured gcc."""
+    ws = support.workspace(tmp_path, {"python": "3.11", "gxx": "14"})
+    data = image_records.record(ws, support.FakeDocker())
+    data["inventory"]["tools"]["gcc"] = "14.2.0"
+    rows = image_records.comparison(ws, data, [{"name": "gxx", "found": "14.2.0"}])
+    assert {r["name"]: (r["image"], r["state"]) for r in rows}["gxx"] == ("14.2.0", "same")
+
+
 def test_doctor_build_keeps_old_images_for_rollback(tmp_path):
     docker = support.FakeDocker(images="tutor-run-demo:old\n")
     build(support.workspace(tmp_path), docker, keep_older=True, say=lambda text: None)

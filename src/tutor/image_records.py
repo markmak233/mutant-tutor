@@ -168,7 +168,10 @@ def comparison(ws, data, host_results: list[dict]) -> list[dict]:
     rows = []
     for name, required in ws.effective_requires.items():
         package = package_bounds.identity(name)
-        image = (found["python"] if name == "python" else found["tools"].get(name)
+        # gxx (g++) is read from gcc's measured version: Debian's g++ package depends on the
+        # gcc of the same version, so the record's shape stays as it was.
+        tool = "gcc" if name == "gxx" else name
+        image = (found["python"] if name == "python" else found["tools"].get(tool)
                  if name in package_bounds.NOT_PIP else found["packages"].get(package))
         local = host.get(package)
         state = ("unknown" if local is None or image is None

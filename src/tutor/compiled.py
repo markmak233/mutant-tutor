@@ -49,11 +49,13 @@ C = Compiled(
     toolchain="gcc")
 # C++ refuses an undeclared function by itself, and g++ refuses the option above as one "not
 # valid for C++" once warnings are errors (measured with g++ 14, 2026-12-06), so it is C's
-# alone. `c++` is the name both gcc (g++) and clang (clang++) install.
+# alone. `c++` is the name both gcc (g++) and clang (clang++) install. Its [requires] name
+# is spelled `gxx`: every name of that table is read as a package name in many places, and
+# a "+" is not one (package_bounds.identity).
 CPP = Compiled(
     key="cpp", title="C++", suffix=".cpp", compiler_env="CXX", compiler="c++",
     install="g++ or clang", default_flags=("-std=c++17", "-Wall"),
-    always_flags=_SANITIZER_FLAGS, toolchain="g++")
+    always_flags=_SANITIZER_FLAGS, toolchain="gxx")
 
 LANGUAGES = {language.key: language for language in (C, CPP)}
 

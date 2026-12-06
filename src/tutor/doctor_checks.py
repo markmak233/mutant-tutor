@@ -199,7 +199,7 @@ def requirement_fix(result: dict) -> str | None:
     if name == "python" or (name.endswith(" imports")
                              and result["required"] in compat.REMOVED_MODULES):
         return "switch-python"
-    if name in ("java", "hadoop", "gcc") or name.startswith("winutils"):
+    if name in ("java", "hadoop", "gcc", "gxx") or name.startswith("winutils"):
         return "host-guide"
     if name.endswith(" imports"):
         return "ask-model"  # an imports failure with no known deterministic remedy

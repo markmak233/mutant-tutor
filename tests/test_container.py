@@ -101,6 +101,23 @@ def test_a_c_course_gets_gcc_in_a_step_of_its_own():
                                             recipe.index("RUN pip")], "")
 
 
+def test_a_cpp_course_gets_gpp_in_a_step_after_cs():
+    """gxx is g++: a step of its own, so a C course's recipe and image name stay as they
+    were; gxx alone picks the Debian release as gcc does, and is no pip package."""
+    c_only = dockerfile({**PLAIN_COURSE, "gcc": "14"}, uid=501)
+    step = ("RUN apt-get update \\\n && apt-get install -y --no-install-recommends g++ "
+            "libc6-dev \\\n && rm -rf /var/lib/apt/lists/*\n")
+    assert "g++" not in c_only and "gxx" not in c_only
+
+    both = dockerfile({**PLAIN_COURSE, "gcc": "14", "gxx": "14"}, uid=501)
+    assert both == c_only.replace("RUN pip", step + "RUN pip") and "gxx" not in both
+
+    cpp_only = dockerfile({**PLAIN_COURSE, "gxx": "14"}, uid=501)
+    assert cpp_only.startswith("FROM python:3.11-slim-trixie\n" + step)
+    assert dockerfile({**PLAIN_COURSE, "gxx": "12"}, uid=501).startswith(
+        "FROM python:3.11-slim-bookworm\n")
+
+
 @pytest.mark.parametrize(("gcc", "base"), [("12", "bookworm"), ("12.2", "bookworm"),
                                            ("14", "trixie")])
 def test_gcc_picks_the_debian_release_that_packages_it(gcc, base):
@@ -113,6 +130,9 @@ def test_gcc_picks_the_debian_release_that_packages_it(gcc, base):
 @pytest.mark.parametrize(("extra", "words"), [
     ({"gcc": "13"}, "gcc 12 (Debian bookworm), 14 (Debian trixie)"),
     ({"gcc": "14", "java": "17"}, "has only Java 21"),
+    ({"gxx": "13"}, "[requires] gxx = '13': the test image can have gcc 12"),
+    ({"gxx": "14", "java": "17"}, "has only Java 21"),
+    ({"gcc": "12", "gxx": "14"}, "give them the same major version"),
 ])
 def test_a_gcc_or_java_no_release_has_is_refused_before_a_build(extra, words):
     with pytest.raises(ContainerError, match=re.escape(words)):

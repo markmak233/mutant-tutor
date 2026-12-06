@@ -78,7 +78,7 @@ def test_missing_package_fails_with_install_hint():
 
 def test_pip_gets_each_package_as_the_prefix_envcheck_accepts():
     requires = {"python": "3.11", "java": "17", "hadoop": "3.3", "pyspark": "3.5", "torch": "2",
-                "gcc": "12"}
+                "gcc": "12", "gxx": "12"}
     assert pip_requirements(requires) == ["pyspark==3.5.*", "torch==2.*"]
 
 
@@ -109,6 +109,23 @@ def test_clang_answering_as_gcc_does_not_pass_for_gcc(monkeypatch):
     [result] = check_workspace(make_ws({"gcc": "12"}))
     assert (result.found, result.ok) == ("clang-21.0.0", False)
     assert "validated in the course's container" in result.hint
+
+
+def test_gxx_is_the_cpp_compiler_checked_by_asking_gpp(monkeypatch):
+    """[requires] spells g++ `gxx` (a "+" is no package name); the check asks `g++`."""
+    calls = _fake_gcc(monkeypatch, "g++ (Debian 14.2.0-19) 14.2.0", "14.2.0")
+    [result] = check_workspace(make_ws({"gxx": "14"}))
+    assert (result.found, result.ok) == ("14.2.0", True)
+    assert calls == [["g++", "--version"], ["g++", "-dumpfullversion"]]
+    assert "C++ exercises are validated in the course's container" in result.hint
+
+
+def test_gcc_and_gxx_must_share_a_major_version():
+    """The test image has both from one Debian release; a prefix only, as for gcc."""
+    assert requires_problems({"gcc": "14", "gxx": "14.2"}) == []
+    [problem] = requires_problems({"gcc": "12", "gxx": "14"})
+    assert "give them the same major version" in problem
+    assert "use a version prefix" in requires_problems({"gxx": ">=14"}, allow_bounds=True)[0]
 
 
 def test_no_gcc_is_not_found(monkeypatch):

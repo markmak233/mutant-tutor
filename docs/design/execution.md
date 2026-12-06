@@ -232,7 +232,8 @@ themselves, so a cheap layer comes first and a stronger one later.
   - Image: `python -m tutor.container build`, one per course, generated from `[requires]`:
     `python` picks the base image, `java` the JDK, `gcc` Debian's gcc and libc6-dev (in a
     step of its own, so the recipes and image names of courses without C stay as they were;
-    the check after a build compares its version with the prefix), `hadoop` the Apache tarball
+    the check after a build compares its version with the prefix), `gxx` Debian's g++ (a
+    step after it, for C++), `hadoop` the Apache tarball
     with its SHA-512
     fixed in code (`downloads.apache.org`, about 3.3 MB/s, then the slower archive), and any other
     name a pip package, at the host's exact version if it matches, else the prefix. `pytest`
@@ -663,7 +664,7 @@ themselves, so a cheap layer comes first and a stronger one later.
     waits for a course. What no course decided is a default the course can change or that
     stays out: `-std=c++17 -Wall`; tests are pytest running the compiled program, as for
     C, with no GoogleTest; the standard library only, no third-party libraries. The
-    steps, as C's were: (1) validation, built except the image's g++:
+    steps, as C's were: (1) validation, built:
     a record per compiled language in `tutor.compiled` (suffix, compiler, default flags,
     `[requires]` name) that the validator reads through `ExerciseFiles.compiled` instead
     of comparing the language with "c"; `testkit_c.build` picks the compiler by the
@@ -687,7 +688,15 @@ themselves, so a cheap layer comes first and a stronger one later.
     g++ 14; their question.md is written by the same code as C's, which takes the compiler,
     the files' suffix and the flags from the language's record (`question.c_run_command`),
     brought forward from (4) because an example's question.md is checked against that code.
-    (2) g++ in the image and C++ on the Environment page; (3) generation, with
+    The image gets g++ from `[requires] gxx = "14"`: the table's names are read as package
+    names throughout, and "g++" is not one, so the compiler is spelled as conda spells it.
+    It is a step after C's (`apt-get install g++ libc6-dev`, 57 MB over gcc alone), so a C
+    course's recipe and image name stay as they were; Debian's g++ is its gcc's version, so
+    gxx picks the Debian release as gcc does, the two must share a major, and the image
+    record compares gxx with the measured gcc and keeps its shape. `pytest -m docker`
+    validates both examples in such an image.
+    (2) C++ on the Environment page, in doctor and in the requirements a model reads from
+    lectures; (3) generation, with
     prompt parts of its own and a regression set over the synthetic lectures; (4) the
     learner's side: run commands, `tutor test`, hints (an uncaught exception), the judge,
     held-out solutions.
