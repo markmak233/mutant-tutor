@@ -1,6 +1,6 @@
 # Synthetic lectures for demo courses
 
-Two short workshops, written for this repository by an AI model and reviewed by the owner.
+Three short workshops, written for this repository by an AI model and reviewed by the owner.
 They copy no course's material and are under the repository's MIT licence, so the docs can
 show a whole course in public: lectures, a plan, generated exercises.
 
@@ -14,11 +14,14 @@ show a whole course in public: lectures, a plan, generated exercises.
 | `c-workshop` | `week1.html` | a first program, types, conditions, loops, functions, input |
 | | `week2.html` | arrays, strings, pointers |
 | | `week3.html` | structs, `malloc` and `free`, reading lines, a small program |
+| `cpp-workshop` | `week1.html` | streams, strings, words and lines, references, `const`, formatting |
+| | `week2.html` | vectors, the range `for`, algorithms, structs, sorting with a rule, overloading |
+| | `week3.html` | classes, constructors, exceptions, `new` and `delete`, destructors, smart pointers |
 
 Each lecture has eight sections, one per `<h2>`, which the tool reads as slides N.1 to N.8
 (`materials/html.py`). Every piece of code is followed by the output it prints, or by the
 last line of the error it raises; `tests/test_example_lectures.py` runs each Python block
-and compiles and runs each C program, and compares.
+and compiles and runs each C and C++ program, and compares.
 
 ## Using them
 
@@ -31,5 +34,8 @@ workshop and upload its files on the GUI's Lectures page (or copy the folder out
 - `c-workshop` is a C course: declare `[languages.c]` in its `workspace.toml` (the GUI's
   Environment page proposes the flags the lectures compile with, `-Wall -std=c11`) and give
   it the container, since C is validated only in one.
+- `cpp-workshop` cannot be a course yet: C++ exercises are being built, and these lectures
+  are what that work is designed against (`docs/design/execution.md`, "Languages in the
+  plan"). They compile with `g++ -Wall -std=c++17`.
 
 Exercises generated from these lectures stay in your workspace, like any course's.

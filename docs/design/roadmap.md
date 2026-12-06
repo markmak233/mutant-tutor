@@ -422,6 +422,9 @@ The phases in order, the backlog and what is deferred. Part of the design record
    second C batch were taken earlier (owner, 2026-12-05/06; execution.md, "C"):
    held-out solutions written by a model, and a fixed regression set of plan items
    generated again when its prompts change (its baseline run is still to be made).
+   C++ (owner, 2026-12-06): designed against synthetic lectures, as no course of the
+   owner's teaches it; the lectures are written, its four steps are not started
+   (execution.md, "Languages in the plan").
 
 ## Backlog (decided, not scheduled)
 

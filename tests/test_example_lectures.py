@@ -10,21 +10,23 @@ How a lecture marks its blocks (every one is a <pre>):
 - <code class="language-python">: Python, run in one session per lecture;
   with "raises", its last statement must raise the error the output block names.
 - <code class="language-c">: a whole C program, compiled and run on its own.
-- either with "fragment": a few lines that show one point, not run.
+- <code class="language-cpp">: a whole C++ program, likewise.
+- any of them with "fragment": a few lines that show one point, not run.
 - <pre class="input">: what the program before it reads from standard input.
-- <pre class="output">: what the code before it prints; with "stderr", what a C program
-  writes to standard error when it exits with status 1.
+- <pre class="output">: what the code before it prints; with "stderr", what a C or C++
+  program writes to standard error when it exits with status 1.
 - any other <code> (a shell command): shown, not run.
 
 The code run here is the repository's own source, written and reviewed like any module, not
 a model's draft, which is why it runs in the test's process (Python) or straight through this
-machine's compiler (C), not through the isolated runner.
+machine's compiler (C, C++), not through the isolated runner.
 """
 
 from __future__ import annotations
 
 import contextlib
 import io
+import shutil
 import subprocess
 import sys
 import types
@@ -39,10 +41,22 @@ from tutor.testkit_c import ALWAYS_FLAGS, DEFAULT_FLAGS, LINK_FLAGS, host_proble
 ROOT = Path(__file__).resolve().parents[1] / "examples" / "lectures"
 LECTURES = sorted(ROOT.glob("*/*.html"))
 C_LECTURES = [p for p in LECTURES if p.parent.name.startswith("c-")]
-PYTHON_LECTURES = [p for p in LECTURES if p not in C_LECTURES]
+CPP_LECTURES = [p for p in LECTURES if p.parent.name.startswith("cpp-")]
+PYTHON_LECTURES = [p for p in LECTURES if p not in C_LECTURES + CPP_LECTURES]
+# What the C++ lectures compile with (their own `g++ -Wall -std=c++17` line).
+CPP_FLAGS = ("-std=c++17", "-Wall")
+# The sanitizers as C's builds have them, without the one option that is C's alone: C++
+# refuses an undeclared function by itself, and g++ under -Werror refuses the option.
+CPP_ALWAYS_FLAGS = tuple(flag for flag in ALWAYS_FLAGS
+                         if flag != "-Werror=implicit-function-declaration")
 # How many sections each lecture is written in: one per <h2>, the page title joining the first.
 SECTIONS = 8
 needs_cc = pytest.mark.skipif(host_problem() is not None, reason=str(host_problem()))
+# The C++ compiler by the name every toolchain installs (gcc's g++, clang's clang++); the
+# sanitizers are the C compiler's, so its problem (none, or Windows) is C++'s too.
+needs_cxx = pytest.mark.skipif(
+    host_problem() is not None or shutil.which("c++") is None,
+    reason=str(host_problem() or "no C++ compiler: `c++` was not found"))
 
 
 def _id(path: Path) -> str:
@@ -51,7 +65,8 @@ def _id(path: Path) -> str:
 
 class _Blocks(HTMLParser):
     """The lecture's <pre> blocks in order, as (kind, text). Kinds: "python", "raises", "c",
-    "input", "output", "stderr", and "shown" for what is not run (a fragment, a command)."""
+    "cpp", "input", "output", "stderr", and "shown" for what is not run (a fragment, a
+    command)."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -70,11 +85,13 @@ class _Blocks(HTMLParser):
             self._text = []
         elif tag == "code" and self._kind == "shown":
             if "fragment" in classes:
-                pass  # a few lines that show one point: shown, in either language
+                pass  # a few lines that show one point: shown, in any language
             elif "language-python" in classes:
                 self._kind = "raises" if "raises" in classes else "python"
             elif "language-c" in classes:
                 self._kind = "c"
+            elif "language-cpp" in classes:
+                self._kind = "cpp"
 
     def handle_endtag(self, tag):
         if tag == "pre" and self._kind:
@@ -100,7 +117,7 @@ def _lines(text: str) -> list[str]:
 
 def test_there_are_lectures_to_check():
     # A moved folder would otherwise turn every test below into zero cases, silently.
-    assert len(PYTHON_LECTURES) >= 3 and len(C_LECTURES) >= 3
+    assert len(PYTHON_LECTURES) >= 3 and len(C_LECTURES) >= 3 and len(CPP_LECTURES) >= 3
 
 
 @pytest.mark.parametrize("path", LECTURES, ids=_id)
@@ -116,18 +133,22 @@ def test_a_lecture_reads_into_its_sections(path):
     assert all(p.text.startswith("#") for p in pages)
 
 
+# The kinds of block that are code to run.
+CODE = {"python", "raises", "c", "cpp"}
+
+
 @pytest.mark.parametrize("path", LECTURES, ids=_id)
 def test_every_input_and_output_block_follows_code(path):
     kinds = [kind for kind, _ in _blocks(path)]
-    assert any(kind in {"python", "raises", "c"} for kind in kinds), "a lecture with no code"
+    assert any(kind in CODE for kind in kinds), "a lecture with no code"
     for index, kind in enumerate(kinds):
         before = kinds[index - 1] if index else ""
         if kind in {"output", "stderr"}:
             # After the code itself, or after the input that code reads.
-            assert before in {"python", "raises", "c", "input"}, (index, before)
+            assert before in CODE | {"input"}, (index, before)
         if kind == "input":
-            # After a C program, or after the output of that program's earlier run.
-            assert before in {"c", "output", "stderr"}, (index, before)
+            # After a compiled program, or after the output of that program's earlier run.
+            assert before in {"c", "cpp", "output", "stderr"}, (index, before)
 
 
 @pytest.mark.parametrize("path", PYTHON_LECTURES, ids=_id)
@@ -163,7 +184,7 @@ def test_a_lectures_python_prints_what_the_lecture_shows(path, tmp_path, monkeyp
 
 
 def _runs(blocks: list[tuple[str, str]], start: int) -> list[tuple[str, str, str]]:
-    """The runs shown after the C program at `start`, as (input, stream, expected): each
+    """The runs shown after the compiled program at `start`, as (input, stream, expected): each
     output block is one run, with the input block before it when there is one."""
     runs, given = [], ""
     for kind, text in blocks[start + 1:]:
@@ -177,23 +198,19 @@ def _runs(blocks: list[tuple[str, str]], start: int) -> list[tuple[str, str, str
     return runs
 
 
-@needs_cc
-@pytest.mark.parametrize("path", C_LECTURES, ids=_id)
-def test_a_lectures_c_programs_print_what_the_lecture_shows(path, tmp_path):
+def _check_programs(path: Path, tmp_path: Path, kind: str, command: list[str]) -> None:
+    """Compile each whole program of `kind` ("c" or "cpp", also the source's suffix) in the
+    lecture with `command`, run it on each input shown, and compare with the output shown."""
     blocks = _blocks(path)
-    programs = [i for i, (kind, _) in enumerate(blocks) if kind == "c"]
-    assert programs, "a C lecture with no whole program"
+    programs = [i for i, (found, _) in enumerate(blocks) if found == kind]
+    assert programs, f"a lecture with no whole {kind} program"
     for index in programs:
-        source = tmp_path / f"block{index}.c"
+        source = tmp_path / f"block{index}.{kind}"
         binary = tmp_path / f"block{index}"
         source.write_text(blocks[index][1] + "\n", encoding="utf-8")
-        # The flags the lectures compile with, warnings as errors (a lecture's program must
-        # be clean), and the sanitizers every exercise build gets: a program that reads past
-        # an array would stop here instead of teaching it.
-        built = subprocess.run(
-            ["cc", *DEFAULT_FLAGS, "-Werror", *ALWAYS_FLAGS, "-o", str(binary), str(source),
-             *LINK_FLAGS],
-            capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+        built = subprocess.run([*command, "-o", str(binary), str(source), *LINK_FLAGS],
+                               capture_output=True, text=True, encoding="utf-8", timeout=120,
+                               check=False)
         assert built.returncode == 0, f"{path.name} block {index}:\n{built.stderr}"
         runs = _runs(blocks, index)
         assert runs, f"{path.name} block {index}: a program with no output shown"
@@ -209,3 +226,18 @@ def test_a_lectures_c_programs_print_what_the_lecture_shows(path, tmp_path):
             else:
                 assert ran.returncode == 0, where
                 assert _lines(ran.stdout) == _lines(expected), where
+
+
+# The commands below: the flags the lectures compile with, warnings as errors (a lecture's
+# program must be clean), and the sanitizers every exercise build gets: a program that reads
+# past an array would stop here instead of teaching it.
+@needs_cc
+@pytest.mark.parametrize("path", C_LECTURES, ids=_id)
+def test_a_lectures_c_programs_print_what_the_lecture_shows(path, tmp_path):
+    _check_programs(path, tmp_path, "c", ["cc", *DEFAULT_FLAGS, "-Werror", *ALWAYS_FLAGS])
+
+
+@needs_cxx
+@pytest.mark.parametrize("path", CPP_LECTURES, ids=_id)
+def test_a_lectures_cpp_programs_print_what_the_lecture_shows(path, tmp_path):
+    _check_programs(path, tmp_path, "cpp", ["c++", *CPP_FLAGS, "-Werror", *CPP_ALWAYS_FLAGS])

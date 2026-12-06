@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C++ workshop, week 3: classes, exceptions, memory</title>
+<style>
+body { max-width: 46em; margin: 2em auto; padding: 0 1em; font-family: sans-serif; line-height: 1.5; }
+pre { background: #f3f3f3; padding: 0.6em 0.8em; overflow-x: auto; }
+pre.output, pre.input { background: none; border-left: 3px solid #999; }
+pre.output::before, pre.input::before { display: block; font-family: sans-serif; font-size: 0.8em; color: #666; }
+pre.output::before { content: "Output"; }
+pre.input::before { content: "Input"; }
+pre.output.stderr::before { content: "Error output, exit status 1"; }
+</style>
+</head>
+<body>
+<main>
+<h1>C++ workshop, week 3: classes, exceptions, memory</h1>
+
+<h2>Classes</h2>
+<p>A class is a type that holds data together with the functions that work on it. Members after
+<code>private:</code> can be used only by the class's own functions; members after
+<code>public:</code> are what the rest of the program uses. The class decides every way its data can
+change.</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+class Trip {
+public:
+    void add(int km) {
+        total_ += km;
+        count_++;
+    }
+    int total() const {
+        return total_;
+    }
+    double average() const {
+        if (count_ == 0) {
+            return 0.0;
+        }
+        return static_cast&lt;double&gt;(total_) / count_;
+    }
+
+private:
+    int total_ = 0;
+    int count_ = 0;
+};
+
+int main() {
+    Trip week;
+    std::cout &lt;&lt; week.total() &lt;&lt; " " &lt;&lt; week.average() &lt;&lt; "\n";
+    week.add(12);
+    week.add(7);
+    week.add(6);
+    std::cout &lt;&lt; week.total() &lt;&lt; " " &lt;&lt; week.average() &lt;&lt; "\n";
+    return 0;
+}</code></pre>
+<pre class="output">0 0
+25 8.33333</pre>
+<ul>
+<li>A function of the class, a member function, is called on an object with a dot:
+<code>week.add(12)</code>. Inside it, <code>total_</code> is that object's member.</li>
+<li><code>const</code> after the parameter list says the function does not change the object. Only
+such functions can be called on a <code>const</code> object or through a <code>const</code>
+reference.</li>
+<li>The members get their starting values where they are declared. The trailing underscore is a
+naming habit that tells members from parameters.</li>
+</ul>
+<p>Outside the class the private members cannot be reached. This line does not compile:</p>
+<pre><code class="language-cpp fragment">week.total_ = 0;        // error: total_ is private</code></pre>
+<h2>Constructors</h2>
+<p>A constructor is the function that runs when an object is made. It has the class's name and no
+return type, and it gives the members their values in an initialiser list: a <code>:</code> after
+the parameters, then <code>member(value)</code> for each member. A member function can be declared
+in the class and defined below it, with <code>Trail::</code> in front of its name.</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+class Trail {
+public:
+    Trail(const std::string&amp; name, int climb);
+    std::string label() const;
+    bool harder_than(const Trail&amp; other) const;
+
+private:
+    std::string name_;
+    int climb_;
+};
+
+Trail::Trail(const std::string&amp; name, int climb) : name_(name), climb_(climb) {}
+
+std::string Trail::label() const {
+    return name_ + " (" + std::to_string(climb_) + " m)";
+}
+
+bool Trail::harder_than(const Trail&amp; other) const {
+    return climb_ &gt; other.climb_;
+}
+
+int main() {
+    Trail ridge("ridge", 640);
+    Trail lake("lake", 120);
+    std::cout &lt;&lt; ridge.label() &lt;&lt; "\n";
+    std::cout &lt;&lt; ridge.harder_than(lake) &lt;&lt; " " &lt;&lt; lake.harder_than(ridge) &lt;&lt; "\n";
+    std::vector&lt;Trail&gt; trails = {ridge, lake};
+    trails.push_back(Trail("summit", 880));
+    std::cout &lt;&lt; trails.size() &lt;&lt; " " &lt;&lt; trails[2].label() &lt;&lt; "\n";
+    return 0;
+}</code></pre>
+<pre class="output">ridge (640 m)
+1 0
+3 summit (880 m)</pre>
+<ul>
+<li><code>std::to_string</code> turns a number into a string, so it can be joined with
+<code>+</code>.</li>
+<li>A member function may read the private members of another object of the same class:
+<code>other.climb_</code>.</li>
+<li>Once a class has a constructor with parameters, an object cannot be made without arguments:
+<code>Trail unknown;</code> does not compile.</li>
+</ul>
+<h2>Exceptions</h2>
+<p>A function that cannot do its work throws an exception: <code>throw</code> leaves the function at
+once, and every function that called it, up to the nearest <code>try</code> block whose
+<code>catch</code> names the exception's type. <code>&lt;stdexcept&gt;</code> has the standard
+types; <code>std::invalid_argument</code> is the one for a bad value, and <code>what()</code> gives
+its message.</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;stdexcept&gt;
+#include &lt;string&gt;
+
+int parse_climb(const std::string&amp; text) {
+    if (text.empty()) {
+        throw std::invalid_argument("empty climb");
+    }
+    int value = 0;
+    for (char c : text) {
+        if (c &lt; '0' || c &gt; '9') {
+            throw std::invalid_argument("not a number: " + text);
+        }
+        value = value * 10 + (c - '0');
+    }
+    return value;
+}
+
+int main() {
+    std::string text;
+    int total = 0;
+    try {
+        while (std::cin &gt;&gt; text) {
+            total += parse_climb(text);
+        }
+    } catch (const std::invalid_argument&amp; error) {
+        std::cerr &lt;&lt; "error: " &lt;&lt; error.what() &lt;&lt; "\n";
+        return 1;
+    }
+    std::cout &lt;&lt; total &lt;&lt; "\n";
+    return 0;
+}</code></pre>
+<pre class="input">640 120</pre>
+<pre class="output">760</pre>
+<pre class="input">640 high 120</pre>
+<pre class="output stderr">error: not a number: high</pre>
+<ul>
+<li>The second run prints no total: the <code>throw</code> left the loop, and the <code>catch</code>
+block returned.</li>
+<li>Error messages go to standard error, <code>std::cerr</code>, and the program exits with a status
+that is not 0. Results go to standard output.</li>
+<li>An exception is caught by <code>const</code> reference. One that no <code>catch</code> matches
+stops the program.</li>
+</ul>
+<h2>new and delete</h2>
+<p><code>new</code> makes an object that lives until the program deletes it, and gives back a
+pointer to it. <code>new int[count]</code> makes an array whose size is known only when the program
+runs. They replace C's <code>malloc</code> and <code>free</code>, and unlike <code>malloc</code>,
+<code>new</code> runs constructors.</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+    int count = 3;
+    int* climbs = new int[count];
+    for (int i = 0; i &lt; count; i++) {
+        climbs[i] = (i + 1) * 100;
+    }
+    std::cout &lt;&lt; climbs[0] &lt;&lt; " " &lt;&lt; climbs[2] &lt;&lt; "\n";
+    delete[] climbs;
+
+    double* pace = new double(4.5);
+    *pace += 0.5;
+    std::cout &lt;&lt; *pace &lt;&lt; "\n";
+    delete pace;
+    return 0;
+}</code></pre>
+<pre class="output">100 300
+5</pre>
+<ul>
+<li>What <code>new</code> made, <code>delete</code> gives back; what <code>new[]</code> made,
+<code>delete[]</code> gives back. Mixing the two forms is an error.</li>
+<li>Memory that is never deleted is a leak. Memory used after its <code>delete</code>, or deleted
+twice, is an error that may crash the program or silently give wrong results.</li>
+<li><code>nullptr</code> is the pointer that points at nothing; deleting it does nothing.</li>
+</ul>
+<pre><code class="language-cpp fragment">delete[] climbs;
+std::cout &lt;&lt; climbs[0];     // wrong: the array is gone
+delete[] climbs;            // wrong: deleted twice</code></pre>
+<h2>Destructors</h2>
+<p>A destructor is the function that runs when an object's life ends: <code>~</code> and the class's
+name, no parameters. For a local variable that moment is the end of the block it was declared in,
+whichever way the block is left: its last line, a <code>return</code> or an exception. Objects of
+one block are destroyed in the reverse of the order they were made.</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+class Log {
+public:
+    explicit Log(const std::string&amp; name) : name_(name) {
+        std::cout &lt;&lt; "open " &lt;&lt; name_ &lt;&lt; "\n";
+    }
+    ~Log() {
+        std::cout &lt;&lt; "close " &lt;&lt; name_ &lt;&lt; "\n";
+    }
+
+private:
+    std::string name_;
+};
+
+void walk() {
+    Log day("day");
+    std::cout &lt;&lt; "walking\n";
+}
+
+int main() {
+    Log trip("trip");
+    walk();
+    {
+        Log lunch("lunch");
+        Log tea("tea");
+    }
+    std::cout &lt;&lt; "end of main\n";
+    return 0;
+}</code></pre>
+<pre class="output">open trip
+open day
+walking
+close day
+open lunch
+open tea
+close tea
+close lunch
+end of main
+close trip</pre>
+<p><code>explicit</code> on a constructor with one parameter stops the compiler from using it to
+turn a string into a <code>Log</code> without being asked.</p>
+<h2>A class that owns memory</h2>
+<p>A class that gets a resource in its constructor and gives it back in its destructor cannot leak
+it: the destructor always runs. This is how <code>std::string</code> and <code>std::vector</code>
+manage their memory. A class that does it by hand must also say what a copy means, because the copy
+the compiler makes copies the pointer, and then two objects delete the same array. The simplest
+answer is to forbid copies with <code>= delete</code>.</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+class Climbs {
+public:
+    explicit Climbs(int count) : count_(count), values_(new int[count]) {
+        for (int i = 0; i &lt; count_; i++) {
+            values_[i] = 0;
+        }
+    }
+    ~Climbs() {
+        delete[] values_;
+    }
+    Climbs(const Climbs&amp;) = delete;
+    Climbs&amp; operator=(const Climbs&amp;) = delete;
+
+    void set(int position, int value) {
+        values_[position] = value;
+    }
+    int sum() const {
+        int total = 0;
+        for (int i = 0; i &lt; count_; i++) {
+            total += values_[i];
+        }
+        return total;
+    }
+
+private:
+    int count_;
+    int* values_;
+};
+
+int total_of(const Climbs&amp; climbs) {
+    return climbs.sum();
+}
+
+int main() {
+    Climbs week(3);
+    week.set(0, 640);
+    week.set(2, 120);
+    std::cout &lt;&lt; week.sum() &lt;&lt; " " &lt;&lt; total_of(week) &lt;&lt; "\n";
+    return 0;
+}</code></pre>
+<pre class="output">760 760</pre>
+<ul>
+<li>The array is deleted when <code>week</code> goes out of scope; <code>main</code> has no
+<code>delete</code>.</li>
+<li>Passing the object by reference makes no copy, so <code>total_of</code> compiles. These two
+lines would not:</li>
+</ul>
+<pre><code class="language-cpp fragment">Climbs copy = week;         // error: the copy constructor is deleted
+int total_by_value(Climbs climbs);
+total_by_value(week);       // error: passing by value is a copy</code></pre>
+<h2>Smart pointers and containers</h2>
+<p>Most programs never write <code>new</code> or a destructor. <code>std::vector</code> owns an
+array that grows, and <code>std::unique_ptr</code>, from <code>&lt;memory&gt;</code>, owns one
+object made with <code>std::make_unique</code> and deletes it when the pointer goes out of
+scope.</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;string&gt;
+#include &lt;utility&gt;
+#include &lt;vector&gt;
+
+struct Trail {
+    std::string name;
+    int climb;
+};
+
+int main() {
+    std::unique_ptr&lt;Trail&gt; best = std::make_unique&lt;Trail&gt;(Trail{"summit", 880});
+    std::cout &lt;&lt; best-&gt;name &lt;&lt; " " &lt;&lt; best-&gt;climb &lt;&lt; "\n";
+    std::unique_ptr&lt;Trail&gt; moved = std::move(best);
+    std::cout &lt;&lt; (best == nullptr) &lt;&lt; " " &lt;&lt; moved-&gt;name &lt;&lt; "\n";
+
+    std::vector&lt;int&gt; climbs(3, 100);
+    climbs.push_back(250);
+    std::cout &lt;&lt; climbs.size() &lt;&lt; " " &lt;&lt; climbs.back() &lt;&lt; "\n";
+    return 0;
+}</code></pre>
+<pre class="output">summit 880
+1 summit
+4 250</pre>
+<ul>
+<li><code>-&gt;</code> reaches a member through a pointer, as in C.</li>
+<li>A <code>std::unique_ptr</code> cannot be copied: one object has one owner.
+<code>std::move</code> hands the object to another pointer and leaves the first one equal to
+<code>nullptr</code>.</li>
+<li><code>std::vector&lt;int&gt; climbs(3, 100)</code> has three elements, each 100. Its array is
+deleted with the vector.</li>
+<li>Reach for <code>std::vector</code> and <code>std::string</code> first,
+<code>std::unique_ptr</code> for a single object, and <code>new</code> with <code>delete</code> only
+inside a class written to own the memory.</li>
+</ul>
+<h2>A small program</h2>
+<p>The program reads lines of a walker's name and a distance, adds up each walker's distance, and
+prints the walkers from the longest total down, ties by name. A distance that is not positive is an
+error. The class keeps the rule for adding in one place, and <code>main</code> only reads and
+prints.</p>
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;iomanip&gt;
+#include &lt;iostream&gt;
+#include &lt;stdexcept&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+struct Walker {
+    std::string name;
+    int km;
+};
+
+class TripLog {
+public:
+    void add(const std::string&amp; name, int km);
+    std::vector&lt;Walker&gt; ranked() const;
+
+private:
+    std::vector&lt;Walker&gt; walkers_;
+};
+
+void TripLog::add(const std::string&amp; name, int km) {
+    if (km &lt;= 0) {
+        throw std::invalid_argument("bad distance for " + name);
+    }
+    for (Walker&amp; walker : walkers_) {
+        if (walker.name == name) {
+            walker.km += km;
+            return;
+        }
+    }
+    walkers_.push_back({name, km});
+}
+
+std::vector&lt;Walker&gt; TripLog::ranked() const {
+    std::vector&lt;Walker&gt; result = walkers_;
+    std::sort(result.begin(), result.end(), [](const Walker&amp; a, const Walker&amp; b) {
+        if (a.km != b.km) {
+            return a.km &gt; b.km;
+        }
+        return a.name &lt; b.name;
+    });
+    return result;
+}
+
+int main() {
+    TripLog log;
+    std::string name;
+    int km;
+    try {
+        while (std::cin &gt;&gt; name &gt;&gt; km) {
+            log.add(name, km);
+        }
+    } catch (const std::invalid_argument&amp; error) {
+        std::cerr &lt;&lt; "error: " &lt;&lt; error.what() &lt;&lt; "\n";
+        return 1;
+    }
+    for (const Walker&amp; walker : log.ranked()) {
+        std::cout &lt;&lt; std::left &lt;&lt; std::setw(6) &lt;&lt; walker.name
+                  &lt;&lt; std::right &lt;&lt; std::setw(4) &lt;&lt; walker.km &lt;&lt; "\n";
+    }
+    return 0;
+}</code></pre>
+<pre class="input">ana 12
+ben 7
+ana 5
+cy 17</pre>
+<pre class="output">ana     17
+cy      17
+ben      7</pre>
+<pre class="input">ana 12
+ben -3</pre>
+<pre class="output stderr">error: bad distance for ben</pre>
+<ul>
+<li><code>ranked</code> is <code>const</code>: it sorts a copy and leaves the log in the order the
+walkers first appeared.</li>
+<li>ana and cy both have 17 km; the name breaks the tie.</li>
+<li>In the second run nothing is printed to standard output, not even ana's line: the program
+reports the error and stops.</li>
+</ul>
+</main>
+</body>
+</html>

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Synthetic C++ lectures.** `examples/lectures/cpp-workshop` holds three weeks of C++
+  (streams and strings, vectors and algorithms, classes and memory), written for the
+  repository; a test compiles and runs every program in them against the output shown.
+  C++ exercises are not supported yet: these lectures are what that work is designed
+  against.
 - **C exercises on a program of several files.** A function exercise may now give the
   student more C files than the driver and its header: a module with its header, for
   lectures on headers, modules, `static` and `extern`. The student still writes

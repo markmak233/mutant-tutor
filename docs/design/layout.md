@@ -128,7 +128,8 @@ smartCodingReview/                       # public repo (the `tutor/` above), cod
 │   ├── station-drop-low-c/              # C, a function and a given driver.c: an array changed in place
 │   ├── lectures/                        # synthetic lectures for demo courses, as HTML:
 │   │   ├── python-workshop/             #   five weeks of plain Python
-│   │   └── c-workshop/                  #   three weeks of C
+│   │   ├── c-workshop/                  #   three weeks of C
+│   │   └── cpp-workshop/                #   three weeks of C++ (what C++ is designed against)
 │   └── regression/                      # fixed plan items over those lectures, generated again
 │                                        #   when a language's prompts change (c-workshop.json)
 └── tests/

@@ -654,6 +654,25 @@ themselves, so a cheap layer comes first and a stronger one later.
   - C and C++: gcc or clang, a compile per run; a static check cannot bound what C does
     (pointers, inline assembly, system calls), so container only; sanitizers (ASan, UBSan)
     turn memory errors into failing tests. C++ reuses C's compiler and harness.
+  - C++ is the one exception to "designed when a real course needs it" (owner, 2026-12-06):
+    no course of the owner's teaches C++ in its lectures, so it is designed against
+    synthetic lectures written for the repository, `examples/lectures/cpp-workshop` (three
+    weeks: streams and strings, vectors and algorithms, classes and memory). The exception
+    holds because C++ goes down C's path (the same compiler family, container, sanitizers
+    and test kit), so little is left to guess; a language with a path of its own still
+    waits for a course. What no course decided is a default the course can change or that
+    stays out: `-std=c++17 -Wall`; tests are pytest running the compiled program, as for
+    C, with no GoogleTest; the standard library only, no third-party libraries. Not built
+    yet. The steps, as C's were: (1) validation: a record per compiled language in
+    `tutor.languages` (suffix, compiler, default flags, `[requires]` name, standard
+    headers) that the `language == "c"` branches read; `[languages.cpp]`, one language
+    per course; `testkit_c.build` picks the compiler by the sources' suffix (and leaves
+    out `-Werror=implicit-function-declaration`, which g++ refuses); `csource.py` learns
+    raw string literals and digit separators, which would otherwise put its tokens out of
+    step, and C++'s headers, without `<thread>`, `<filesystem>` and the like; (2) g++ in
+    the image and C++ on the Environment page; (3) generation, with prompt parts of its
+    own and a regression set over the synthetic lectures; (4) the learner's side: run
+    commands, `tutor test`, hints (an uncaught exception), the judge, held-out solutions.
   - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
     differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
     test with JUnit, which bears on whether tests stay pytest.
