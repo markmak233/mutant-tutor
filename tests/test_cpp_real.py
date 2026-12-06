@@ -176,3 +176,40 @@ def test_the_hint_command_reads_gpps_output_in_the_container(course):
     assert no_header.key == "cpp-header" and "#include <stdexcept>" in no_header.text, no_header
     assert undefined.key == "c-undefined" and "RecentReadings::size() const" in undefined.text
     assert containers_left() == ""
+
+
+def test_a_models_cpp_files_are_checked_in_the_container(course):
+    """The held-out check with a model's C++ files (heldout_writer.py writes them): a
+    correct one passes the tests and agrees with the oracle, a mistake is caught, and a
+    file the static check refuses is never compiled. The reference stands in for the
+    model's correct solution and a mutant for its mistake."""
+    import json
+
+    from tutor.validation import heldout
+    from tutor.validation.checks import Status
+
+    root = course / "heldout-cpp"
+    shutil.copytree(EXAMPLES / "station-recent-readings-cpp", root,
+                    ignore=shutil.ignore_patterns("validation.json"))
+    solution = root / "solution"
+    folder = solution / heldout.MODEL_DIR
+    folder.mkdir(parents=True)
+    reference = (solution / "reference.cpp").read_text(encoding="utf-8")
+    (folder / "correct.cpp").write_text(reference, encoding="utf-8")
+    shutil.copy(solution / "mutants" / "m01_one_past_the_end.cpp", folder / "wrong_01.cpp")
+    (folder / "wrong_02.cpp").write_text("#include <thread>\n" + reference, encoding="utf-8")
+    (folder / heldout.MODEL_META).write_text(json.dumps(
+        {"notes": {"wrong_01.cpp": "writes one past the end, a sanitizer report"}}),
+        encoding="utf-8")
+
+    ex = load_exercise(root / "exercise", solution)
+    results = heldout.check_heldout(ex, heldout.model_candidates(solution, ".cpp"))
+
+    by = {(r.candidate.label, r.check): r for r in results}
+    report = heldout.format_report("heldout-cpp", results)
+    assert by[("model correct.cpp", "tests")].status is Status.OK, report
+    assert by[("model correct.cpp", "oracle")].status is Status.OK, report
+    assert by[("model wrong_01.cpp", "caught")].status is Status.OK, report
+    refused = by[("model wrong_02.cpp", "safety")]
+    assert refused.status is Status.SKIPPED and "thread" in refused.detail, report
+    assert containers_left() == ""

@@ -729,7 +729,13 @@ themselves, so a cheap layer comes first and a stronger one later.
     in place of C's (a class the student implements is declared in the given student.h),
     C's tags and the sentence naming them, its files by their own names, and a hash of
     its own; C's prompt is byte for byte as it was (pinned in `tests/test_judge.py`). Not
-    calibrated, and no real model has read it. To build: held-out solutions. (5) `[languages.cpp]` opened, with
+    calibrated, and no real model has read it. The held-out writer writes correct.cpp,
+    slides.cpp and wrong_NN.cpp from a system prompt of C++'s own (a class declared in the
+    given header gets its member functions and no new member; C++'s code rules as the
+    static check reads them), C's boundary and user message, and C's tasks with C++'s
+    examples of a memory error; a reply is checked by the static check as C++, and the
+    held-out check runs the files with g++ in the container. C's prompts, schemas and hash
+    are as they were (pinned). With that the learner's side is built. (5) `[languages.cpp]` opened, with
     what hangs on a course's languages (`languages.LANGUAGES`, which the page's "Add a
     language", doctor's parts and the host setup page all read, so none of them can show
     C++ earlier): the Environment page's language part (adding and removing C++, its flags

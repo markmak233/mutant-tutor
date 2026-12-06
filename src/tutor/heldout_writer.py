@@ -38,6 +38,14 @@ process or network names, the names the tests need defined) and is not compiled 
 module runs nothing, and C is compiled only in the course's container, by the check.
 Python's prompts, reply schemas and inputs' hash are as before, byte for byte
 (tests/test_heldout_writer.py pins them), so files already written are kept.
+
+A C++ exercise (2026-12-06) gets correct.cpp, slides.cpp and wrong_NN.cpp the same way: a
+system prompt of its own (student.cpp; a class declared in the given student.h is not
+changed; C++'s code rules as csource reads them, raw string literals among them), C's
+boundary word for word, C's user message with C++'s file names, and C's tasks with C++'s
+examples of a memory error. A reply is checked by csource as C++. C's prompts, schemas and
+hash are as they were (pinned in the same test file). Not calibrated: no real model has
+read the C++ prompts.
 """
 
 from __future__ import annotations
@@ -58,7 +66,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from tutor import llm
+from tutor import compiled, llm
 from tutor.config import WorkspaceError, load_env, load_workspace
 from tutor.execution import copied_files
 from tutor.graph.prompts import material
@@ -66,7 +74,7 @@ from tutor.languages import CODE_SUFFIX
 from tutor.materials.slides import lecture_context
 from tutor.question import c_comment
 from tutor.schema import language_of
-from tutor.testkit_c import DEFAULT_FLAGS, course_flags
+from tutor.testkit_c import course_flags
 from tutor.validation import csource
 from tutor.validation.exercise import STUDENT_FILE, TEST_FILE
 from tutor.validation.heldout import MODEL_DIR
@@ -83,6 +91,9 @@ from tutor.validation.safety import (
 PROMPT_VERSION = 4
 # C's prompts have a version of their own: changing them rewrites C's files only.
 C_PROMPT_VERSION = 1  # 1: the first C prompts, material between tags (2026-12-05)
+CPP_PROMPT_VERSION = 1  # 1: the first C++ prompts, after C's (2026-12-06)
+# Each compiled language's version, by its key; part of that language's hash only.
+_COMPILED_VERSIONS = {"c": C_PROMPT_VERSION, "cpp": CPP_PROMPT_VERSION}
 MAX_TOKENS = 8_000  # one student.py and a sentence, with room to spare
 RETRIES = 2  # more replies after the first, each told what was wrong with the last
 WRONG_COUNT = 3  # mistakes asked for, one call each
@@ -93,9 +104,9 @@ TEST_ONLY = frozenset({"hypothesis", "pytest", "oracle", "student", "tutor", "__
 # (they carry the generator's reading of the task), the question (sent separately), and
 # what running the program by hand leaves behind (sample_output/, as exercise.py skips it).
 _HIDDEN = {STUDENT_FILE, TEST_FILE, "hints.md", "question.md", "sample_output", "__pycache__"}
-# A C exercise's own code files: student.c is the owner's (hidden like student.py), and a
-# function exercise's driver.c and header are shown as given files, not as sample data.
-_C_CODE = (".c", ".h")
+# A C (C++) exercise's own code files, student.c (.cpp) being the owner's (hidden like
+# student.py): a function exercise's driver and header end in the language's suffix or .h,
+# and are shown as given files, not as sample data (gather).
 
 
 # --- the replies: one file each ---------------------------------------------------------
@@ -174,6 +185,39 @@ class CWrongDraft(_Strict):
         return self.mistake
 
 
+# C++'s replies: the same three shapes again, with `code` described as student.cpp.
+_CPP_CODE_FIELD = "The whole student.cpp: C++ source only, no prose, no Markdown fences."
+
+
+class CppCorrectDraft(_Strict):
+    plan: str = Field(default="", description=_PLAN)
+    code: Annotated[str, Field(min_length=1, description=_CPP_CODE_FIELD)]
+
+    def note(self) -> str:
+        return ""
+
+
+class CppSlidesDraft(_Strict):
+    plan: str = Field(default="", description=_PLAN)
+    differs: str = Field(description=(
+        "Where the question departs from the slides, in one sentence; \"\" if nowhere."))
+    code: str = Field(description=_CPP_CODE_FIELD
+                      + " \"\" when the slides give no procedure for it.")
+
+    def note(self) -> str:
+        return self.differs
+
+
+class CppWrongDraft(_Strict):
+    plan: str = Field(default="", description=_PLAN)
+    mistake: Annotated[str, Field(min_length=1, description=(
+        "\"<the mistake>, <what goes wrong>\"."))]
+    code: Annotated[str, Field(min_length=1, description=_CPP_CODE_FIELD)]
+
+    def note(self) -> str:
+        return self.mistake
+
+
 class HeldOutWriteError(Exception):
     """No usable candidate came back for an exercise; the message says why."""
 
@@ -200,8 +244,8 @@ class Inputs:
     slides: str  # lecture pages from the cache; "" if none found
     framework: str
     entry_points: list[str] = field(default_factory=list)  # names the tests import
-    language: str = "python"  # "c": C's prompts, checks and file names
-    # C only. `given`: a function exercise's driver.c and header, name -> text, which the
+    language: str = "python"  # "c", "cpp": that language's prompts, checks and file names
+    # C and C++ only. `given`: a function exercise's driver and header, name -> text, which the
     # solution must fit and must not change. `flags`: the course's compiler flags, named in
     # the prompt (a correct solution compiles under them without a warning).
     given: dict[str, str] = field(default_factory=dict)
@@ -218,7 +262,7 @@ class Inputs:
             version: object = PROMPT_VERSION
         else:
             # Never equal to a Python version: a number there, a string here.
-            version = f"{self.language}-{C_PROMPT_VERSION}"
+            version = f"{self.language}-{_COMPILED_VERSIONS[self.language]}"
         text = json.dumps([version, data], sort_keys=True)
         return hashlib.sha256(text.encode()).hexdigest()
 
@@ -230,10 +274,12 @@ def gather(batch_dir: Path, exercise_id: str, workspace: Path) -> Inputs:
     solution = batch_dir / "solutions" / exercise_id
     exercise = batch_dir / "exercises" / exercise_id
     metadata = json.loads((solution / "metadata.json").read_text(encoding="utf-8"))
-    # "python" or "c" (schema.language_of); the suffix of its code files follows.
+    # "python", "c" or "cpp" (schema.language_of); the suffix of its code files follows.
     language = language_of(metadata)
-    c = language == "c"
+    found = compiled.get(language)  # C's or C++'s record; None for Python
+    c = found is not None
     suffix = CODE_SUFFIX[language]
+    code_files = (suffix, ".h")  # a compiled exercise's own code, beside the data
     # The original skeleton, never exercises/<id>/student.py (.c): that file may hold the
     # owner's answer, which must not shape the model's reading.
     skeleton = (solution / f"skeleton{suffix}").read_text(encoding="utf-8")
@@ -241,7 +287,7 @@ def gather(batch_dir: Path, exercise_id: str, workspace: Path) -> Inputs:
     if question_md.is_file():
         question = question_md.read_text(encoding="utf-8")
     elif c:
-        question = c_comment(skeleton)  # a C question is student.c's opening comment
+        question = c_comment(skeleton)  # the student file's opening comment (C, C++)
     else:
         question = ast.get_docstring(ast.parse(skeleton)) or ""
     # Every non-hidden file a test run would copy in; student.c is the owner's, as
@@ -254,12 +300,13 @@ def gather(batch_dir: Path, exercise_id: str, workspace: Path) -> Inputs:
     # Sample data only: not the tests' Python files, and in C not the exercise's code.
     data = {name: path.read_text(errors="replace", encoding="utf-8")[:SAMPLE_CHARS]
             for name, path in copied.items()
-            if not name.endswith(".py") and not (c and name.endswith(_C_CODE))}
-    # C: the driver and header of a function exercise, whole (the solution must fit them),
-    # and the course's flags ([languages.c] of the workspace.toml above, else the defaults).
+            if not name.endswith(".py") and not (c and name.endswith(code_files))}
+    # C and C++: the driver and header of a function exercise, whole (the solution must fit
+    # them), and the course's flags ([languages.<key>] of the workspace.toml above, else the
+    # language's defaults).
     given = ({name: path.read_text(encoding="utf-8") for name, path in copied.items()
-              if "/" not in name and name.endswith(_C_CODE)} if c else {})
-    flags = list(course_flags(exercise) or DEFAULT_FLAGS) if c else []
+              if "/" not in name and name.endswith(code_files)} if c else {})
+    flags = list(course_flags(exercise, found) or found.default_flags) if c else []
     return Inputs(question=question, skeleton=skeleton, data=data,
                   slides=lecture_context(workspace, metadata.get("source")),
                   framework=metadata.get("framework", "python"),
@@ -338,20 +385,69 @@ C_TASKS = {
 }
 C_DRAFTS = {"correct": CCorrectDraft, "slides": CSlidesDraft, "wrong": CWrongDraft}
 
+# --- C++'s prompts (not calibrated; no real model has read them) -------------------------
 
-def c_system_prompt(extra_headers: frozenset[str], flags: list[str]) -> str:
-    """C's system prompt for one exercise: the course's flags and the headers its
+# The boundary and the last line are C's, word for word: the user message's tags are the
+# same in both languages.
+_BOUNDARY = C_COMMON[C_COMMON.index("Text between <question> and </question>"):]
+# What comes before them: what the file is (a class the driver uses is declared in the
+# given header, which stays as it is), and the code rules as rule `safe` applies them to
+# C++ (csource.py; worded as the generate prompt's C++ rules).
+CPP_COMMON = """You write one solution to one exercise of a university programming course in C++.
+It is used to test the exercise's own tests, which you never see (nor its model solution).
+
+Write it as a complete student.cpp: the starting file with every function written, the same
+names and signatures, and `main` kept if the starting file has one. Files the exercise
+gives besides it (a header, a driver.cpp with `main`) stay as they are: your student.cpp
+must fit them, and where the header declares a class, you write its member functions and
+add no member to it. It is compiled with `c++ {flags}` and run under AddressSanitizer and
+UndefinedBehaviorSanitizer; an exception nobody catches ends the program.
+
+Code rules: `#include <...>` only of the C++ standard library's headers and C's{headers};
+that list leaves out, unless one is named just before, <thread>, <mutex>, <future>,
+<atomic>, <condition_variable>, <filesystem>, <random>, <regex>, <csignal> and <csetjmp>;
+`#include "..."` only of the exercise's own files by plain name; no raw string literal
+(R"(...)"); no inline assembly and no ## token pasting; none of system, popen, fork, the
+exec family, socket, dlopen, syscall and the like, not even as a name of your own; no
+literal absolute or `~` paths and no `..` in fopen, a file stream and the like; read and
+write only what the question gives; no randomness unless the question asks for it.
+
+""" + _BOUNDARY
+
+# A wrong one says what a C++ mistake may be, as C's does for C.
+CPP_TASKS = {
+    "correct": TASKS["correct"],
+    "slides": TASKS["slides"],
+    "wrong": "Write a solution with one mistake a student who misunderstands the concept "
+             "would make: not a typo, not an empty answer. It must compile, and on some "
+             "input the question allows it must print or return a wrong result, or make a "
+             "memory error the sanitizers report on every run (an index past an array or a "
+             "vector, memory used after delete); never a read of uninitialised memory, the "
+             "order std::sort leaves equal elements in, or anything else whose result "
+             "differs from run to run. `mistake`: \"<the mistake>, <what goes wrong>\".",
+}
+CPP_DRAFTS = {"correct": CppCorrectDraft, "slides": CppSlidesDraft, "wrong": CppWrongDraft}
+# By language: the system prompt's template, the tasks and the reply models.
+_COMMONS = {"c": C_COMMON, "cpp": CPP_COMMON}
+_TASKS = {"python": TASKS, "c": C_TASKS, "cpp": CPP_TASKS}
+_DRAFTS = {"python": DRAFTS, "c": C_DRAFTS, "cpp": CPP_DRAFTS}
+
+
+def c_system_prompt(extra_headers: frozenset[str], flags: list[str],
+                    language: str = "c") -> str:
+    """C's (or C++'s) system prompt for one exercise: the course's flags and the headers its
     workspace.toml allows beyond the standard ones. The same for every file of the
     exercise, as Python's, so the calls share their prefix."""
     headers = (" and " + ", ".join(sorted(extra_headers))) if extra_headers else ""
-    return C_COMMON.replace("{flags}", " ".join(flags)).replace("{headers}", headers)
+    return _COMMONS[language].replace("{flags}", " ".join(flags)).replace("{headers}", headers)
 
 
 def c_user_prompt(inputs: Inputs) -> str:
-    """C's user message: what Python's holds, in the same order, each text from outside
-    between the tags C_COMMON names; the given files come after the starting file."""
+    """C's and C++'s user message: what Python's holds, in the same order, each text from
+    outside between the tags the system prompt names; the given files come after the
+    starting file, which is named by the language's suffix."""
     parts = ["The question:\n" + material("question", inputs.question),
-             "The starting file (student.c):\n"
+             f"The starting file (student{CODE_SUFFIX[inputs.language]}):\n"
              + material("starting_file", inputs.skeleton.rstrip())]
     parts += [f"A file of the exercise, which you do not change ({name}):\n"
               + material("given_file", text.rstrip())
@@ -375,7 +471,7 @@ def system_prompt(allowed: frozenset[str]) -> str:
 def task_prompt(kind: str, written: list[str] = (), language: str = "python") -> str:
     """The one part that differs between calls, so it goes last. A wrong one lists the
     mistakes already `written`, so the next is a different one."""
-    task = (C_TASKS if language == "c" else TASKS)[kind]
+    task = _TASKS[language][kind]
     if written:
         task += " Mistakes already written, so make a different one: " + "; ".join(written)
     return "Your task: " + task
@@ -430,16 +526,19 @@ def code_problems(code: str, inputs: Inputs, allowed: frozenset[str]) -> list[st
 
 
 def c_code_problems(code: str, inputs: Inputs, headers: frozenset[str]) -> list[str]:
-    """Why a C candidate cannot be used: it lacks a name the tests need (`main` in a whole
-    program, the function a driver calls), or fails C's static check (csource.py, with the
-    headers rule `safe` allows). Not compiled: nothing runs here, and a file that does not
-    compile is told apart by the check (validation/heldout.py), in the container."""
-    defined = csource.defines(code)
+    """Why a C or C++ candidate cannot be used: it lacks a name the tests need (`main` in a
+    whole program, the function a driver calls; in C++ a member function by its own name),
+    or fails the language's static check (csource.py, with the headers rule `safe` allows).
+    Not compiled: nothing runs here, and a file that does not compile is told apart by the
+    check (validation/heldout.py), in the container."""
+    language = inputs.language
+    defined = csource.defines(code, language)
     missing = [name for name in inputs.entry_points if name not in defined]
     found = [f"does not define {', '.join(missing)}"] if missing else []
-    # An `#include "..."` may name the exercise's own files: the given ones and student.c.
-    local = set(inputs.given) | {"student.c"}
-    return found + csource.find_hazards(code, headers, local)
+    # An `#include "..."` may name the exercise's own files: the given ones and the
+    # student's.
+    local = set(inputs.given) | {f"student{CODE_SUFFIX[language]}"}
+    return found + csource.find_hazards(code, headers, local, language)
 
 
 def does_nothing(func: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
@@ -469,11 +568,12 @@ def ask(writer: Writer, kind: str, inputs: Inputs, allowed: frozenset[str],
     """One file of `kind`: the parsed draft, or None and the last problem after the
     retries. `tokens` adds up what the calls spent. `allowed`: the modules a Python
     solution may import; for C, every header it may include."""
-    c = inputs.language == "c"
-    model = (C_DRAFTS if c else DRAFTS)[kind]
+    c = compiled.get(inputs.language) is not None  # C or C++
+    model = _DRAFTS[inputs.language][kind]
     if c:
-        # The prompt names only the headers beyond the standard ones.
-        system = c_system_prompt(allowed - csource.C_HEADERS, inputs.flags)
+        # The prompt names only the headers beyond the language's standard ones.
+        system = c_system_prompt(allowed - csource.standard_headers(inputs.language),
+                                 inputs.flags, inputs.language)
         user = c_user_prompt(inputs)
     else:
         system, user = system_prompt(allowed), user_prompt(inputs)
@@ -534,8 +634,9 @@ def write(batch_dir: Path, exercise_id: str, workspace: Path, writer: Writer,
     # What a solution may use: Python's imports, or C's headers (the standard ones and the
     # course's [safety] allow_headers), exactly as rule `safe` reads them.
     suffix = CODE_SUFFIX[inputs.language]
-    if inputs.language == "c":
-        allowed = csource.C_HEADERS | workspace_allow_headers(batch_dir)
+    if compiled.get(inputs.language):
+        allowed = (csource.standard_headers(inputs.language)
+                   | workspace_allow_headers(batch_dir))
     else:
         allowed = allowed_imports(inputs.framework, workspace_allow_imports(batch_dir))
     tokens = {"input": 0, "output": 0}

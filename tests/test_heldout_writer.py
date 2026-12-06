@@ -8,7 +8,10 @@ import pytest
 
 from tutor import llm
 from tutor.heldout_writer import (
+    C_COMMON,
     C_TASKS,
+    CPP_COMMON,
+    CPP_TASKS,
     TASKS,
     CorrectDraft,
     HeldOutWriteError,
@@ -573,3 +576,175 @@ def test_a_c_exercises_inputs_never_hash_like_pythons(tmp_path):
 
     assert inputs.key() != replace(inputs, language="python", given={}, flags=[]).key()
     assert inputs.key() != replace(inputs, flags=["-std=c11"]).key()  # the prompt names them
+
+
+# --- C++ exercises: written as C ones are, with C++'s own prompts and checks -----------------
+
+CPP_QUESTION = "/*\n# Trip\n\nWrite `Trip::add` and `Trip::total`.\n*/\n"
+CPP_HEADER = ("class Trip {\npublic:\n    void add(int km);\n    int total() const;\n"
+              "private:\n    int total_ = 0;\n};\n")
+CPP_SKELETON = (CPP_QUESTION + '#include "student.h"\nvoid Trip::add(int km) { (void)km; }\n'
+                "int Trip::total() const { return -1; }\n")
+CPP_DRIVER = ('#include <iostream>\n#include "student.h"\n'
+              "int main() { Trip t; int km; while (std::cin >> km) t.add(km); "
+              'std::cout << t.total() << "\\n"; return 0; }\n')
+CPP_CORRECT = ('#include "student.h"\nvoid Trip::add(int km) { total_ += km; }\n'
+               "int Trip::total() const { return total_; }\n")
+CPP_WRONG = [CPP_CORRECT.replace("total_ += km", change)
+             for change in ("total_ = km", "total_ -= km", "total_ += km + 1")]
+CPP_UNSAFE = "#include <thread>\n" + CPP_CORRECT
+
+
+def make_cpp_batch(tmp_path, workspace_toml=None):
+    """The batch of make_batch with a C++ function exercise on a class: the owner's
+    student.cpp, the header with the class and the driver the student gets, a sample input
+    file, and a C file that is none of the exercise's code."""
+    workspace, batch = make_batch(tmp_path)
+    if workspace_toml is not None:
+        (workspace / "workspace.toml").write_text(workspace_toml, encoding="utf-8")
+    exercise, solution = batch / "exercises" / "cppdemo", batch / "solutions" / "cppdemo"
+    (exercise / "sample_input").mkdir(parents=True)
+    solution.mkdir(parents=True)
+    (exercise / "student.cpp").write_text(
+        CPP_QUESTION + '#include "student.h"\nvoid Trip::add(int km) { total_ = 5; /* the '
+        "owner's answer */ }\n", encoding="utf-8")
+    (exercise / "student.h").write_text(CPP_HEADER, encoding="utf-8")
+    (exercise / "driver.cpp").write_text(CPP_DRIVER, encoding="utf-8")
+    (exercise / "test_student.py").write_text("def test_total():\n    assert True\n",
+                                              encoding="utf-8")
+    (exercise / "hints.md").write_text("# Hints\nthe generator's reading\n", encoding="utf-8")
+    (exercise / "sample_input" / "trips.txt").write_text("2 3\n", encoding="utf-8")
+    (solution / "skeleton.cpp").write_text(CPP_SKELETON, encoding="utf-8")
+    (solution / "metadata.json").write_text(json.dumps({
+        "id": "cppdemo", "language": "cpp", "framework": "cpp", "interface": "function",
+        "entry_point": ["add", "total"],
+        "source": {"lecture": "L2.2", "slides": "2.3-2.4", "pdf_pages": "3-4"}}),
+        encoding="utf-8")
+    return workspace, batch
+
+
+class CppFakeModel:
+    """As CFakeModel, for C++'s requests: the kind is told by C++'s task text."""
+
+    def __init__(self, correct=(), slides=(), wrong=()):
+        self.replies = {"correct": list(correct), "slides": list(slides), "wrong": list(wrong)}
+        self.calls = []
+
+    def __call__(self, config, messages, **kwargs):
+        kind = next(k for k, task in CPP_TASKS.items() if task in messages[1]["content"])
+        self.calls.append((kind, messages, kwargs))
+        return llm.Reply(self.replies[kind].pop(0), 100, 50, 0.1)
+
+
+def test_a_cpp_exercise_is_shown_between_tags_with_cpps_flags(tmp_path):
+    workspace, batch = make_cpp_batch(
+        tmp_path, 'course = "demo"\n[languages.c]\nflags = ["-std=c99"]\n'
+                  '[languages.cpp]\nflags = ["-Wall", "-std=c++20"]\n')
+    inputs = gather(batch, "cppdemo", workspace)
+    prompt = c_user_prompt(inputs)
+
+    # C++'s own table of flags, not C's; the driver and the header are code, not data.
+    assert (inputs.language, inputs.flags) == ("cpp", ["-Wall", "-std=c++20"])
+    assert sorted(inputs.given) == ["driver.cpp", "student.h"]
+    assert list(inputs.data) == ["sample_input/trips.txt"]
+    assert "(student.cpp):\n<starting_file>\n" in prompt and "return -1;" in prompt
+    assert "(driver.cpp):\n<given_file>\n" in prompt and "(student.h):\n<given_file>\n" in prompt
+    assert "class Trip {" in prompt and "<lecture>\n" in prompt
+    for hidden in ("the owner's answer", "def test_total", "the generator's reading", "```",
+                   "student.c)"):
+        assert hidden not in prompt
+    # Without a table, C++'s defaults.
+    plain_workspace, plain = make_cpp_batch(tmp_path / "plain")
+    assert gather(plain, "cppdemo", plain_workspace).flags == ["-std=c++17", "-Wall"]
+
+
+def test_cpps_system_prompt_names_cpps_rules_and_ends_with_cs_boundary(tmp_path):
+    workspace, batch = make_cpp_batch(tmp_path)
+    inputs = gather(batch, "cppdemo", workspace)
+    system = c_system_prompt(frozenset({"thread"}), ["-std=c++17", "-Wall"], "cpp")
+    flat = system.replace("\n", " ")
+
+    assert "course in C++." in flat and "compiled with `c++ -std=c++17 -Wall`" in flat
+    assert "where the header declares a class, you write its member functions" in flat
+    assert "headers and C's and thread; that list leaves out" in flat
+    assert 'no raw string literal (R"(...)")' in flat and "{" not in system.split("Text between")[0]
+    # The boundary and the last line are C's, word for word; nothing of C's file names.
+    boundary = C_COMMON[C_COMMON.index("Text between <question>"):]
+    assert system.endswith(boundary) and CPP_COMMON.endswith(boundary)
+    assert "student.c " not in flat and "driver.c " not in flat and "`cc " not in flat
+    for tag in ("question", "starting_file", "given_file", "samples", "lecture"):
+        assert f"<{tag}>" in c_user_prompt(inputs) and f"<{tag}> and </{tag}>" in flat
+    # C's prompt is the one C always had.
+    assert "course in C." in c_system_prompt(frozenset(), [])
+
+
+def test_a_cpp_reply_is_checked_with_the_static_check_as_cpp():
+    from tutor.heldout_writer import Inputs
+
+    inputs = Inputs("q", CPP_SKELETON, {}, "", "cpp", ["add", "total"], "cpp",
+                    {"student.h": CPP_HEADER}, [])
+    headers = csource.standard_headers("cpp")
+
+    # Member functions are found by their own names; <iostream> is a C++ header.
+    assert c_code_problems("#include <iostream>\n" + CPP_CORRECT, inputs, headers) == []
+    assert c_code_problems('#include "student.h"\nvoid Trip::add(int km) { total_ += km; }\n',
+                           inputs, headers) == ["does not define total"]
+    [unsafe] = c_code_problems(CPP_UNSAFE, inputs, headers)
+    assert "#include <thread> is not allowed" in unsafe
+    [raw] = c_code_problems(CPP_CORRECT + 'const char* note = R"(x)";\n', inputs, headers)
+    assert "raw string literal" in raw
+    [foreign] = c_code_problems('#include "student.c"\n' + CPP_CORRECT, inputs, headers)
+    assert "student.c" in foreign  # a C++ exercise's own file is student.cpp
+    assert c_code_problems("#include <thread>\n" + CPP_CORRECT, inputs,
+                           headers | {"thread"}) == []
+
+
+def test_a_cpp_exercise_gets_its_five_cpp_files_and_is_kept_after(tmp_path):
+    """The whole path for a C++ exercise: gathered, asked with C++'s prompts and schemas,
+    an unsafe reply sent back once, written as .cpp files, kept on the next run."""
+    workspace, batch = make_cpp_batch(tmp_path)
+    model = CppFakeModel(
+        correct=[correct(CPP_UNSAFE), correct(CPP_CORRECT)],
+        slides=[slides(CPP_CORRECT, "")],
+        wrong=[wrong(code, mistake) for code, mistake in zip(CPP_WRONG, MISTAKES, strict=True)])
+
+    assert write(batch, "cppdemo", workspace, writer(model)) == (
+        "written: correct, slides, 3 wrong")
+
+    out = batch / "solutions" / "cppdemo" / "heldout" / "model"
+    assert sorted(p.name for p in out.iterdir()) == [
+        "correct.cpp", "meta.json", "slides.cpp", "wrong_01.cpp", "wrong_02.cpp",
+        "wrong_03.cpp"]
+    assert (out / "correct.cpp").read_text(encoding="utf-8") == CPP_CORRECT
+    kinds = [kind for kind, _messages, _kwargs in model.calls]
+    assert kinds == ["correct", "correct", "slides", "wrong", "wrong", "wrong"]
+    assert "#include <thread> is not allowed" in model.calls[1][1][-1]["content"]
+    # C++'s system prompt and schema on every call; the same system prompt throughout.
+    systems = {messages[0]["content"] for _kind, messages, _kwargs in model.calls}
+    assert len(systems) == 1 and "student.cpp" in systems.pop()
+    for _kind, _messages, kwargs in model.calls:
+        assert "student.cpp" in json.dumps(kwargs["response_schema"])
+    assert write(batch, "cppdemo", workspace, writer(CppFakeModel())) == "kept: inputs unchanged"
+
+
+def test_what_the_writer_sends_for_c_is_as_it_was_before_cpp(tmp_path):
+    """C's system prompts, user message, tasks, reply schemas and input hash in one hash,
+    computed before C++'s prompts were added (2026-12-06). The same texts as C++ hash
+    differently."""
+    from dataclasses import replace
+
+    from tutor.heldout_writer import C_DRAFTS, Inputs, task_prompt
+
+    inputs = Inputs("q", "/* q */\nint total(const int *a, int n) { return -1; }\n",
+                    {"in.txt": "1 2"}, "## p.1\nx", "c", ["total"], "c",
+                    {"student.h": "int total(const int *a, int n);\n",
+                     "driver.c": "int main(void) { return 0; }\n"}, ["-Wall", "-std=c99"])
+    parts = [c_system_prompt(frozenset({"unistd.h"}), inputs.flags),
+             c_system_prompt(frozenset(), []), c_user_prompt(inputs), inputs.key()]
+    for kind in ("correct", "slides", "wrong"):
+        parts += [task_prompt(kind, [], "c"), task_prompt(kind, ["a, b"], "c"),
+                  json.dumps(C_DRAFTS[kind].model_json_schema(), sort_keys=True)]
+
+    assert hashlib.sha256("\x00".join(parts).encode()).hexdigest() == (
+        "a65d55b9db566930266051cd13ab5d8893cad3f7de4abf4ece8925146f6089c2")
+    assert inputs.key() != replace(inputs, language="cpp").key()
