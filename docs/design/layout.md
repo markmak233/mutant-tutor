@@ -97,7 +97,8 @@ smartCodingReview/                       # public repo (the `tutor/` above), cod
 │   ├── container.py                     # the test image: build, run limits, status; image_recipe.py its Dockerfile
 │   ├── validation/                      # P1 the checks; P2 rule 0, P3a the safety check (internals designed before coding); C: csource.py
 │   ├── testkit.py                       # P2a run a file-level program, read part-*, compare output
-│   ├── testkit_c.py                     # C exercises' tests: compile once, run, sanitizers
+│   ├── testkit_c.py                     # C and C++ exercises' tests: compile once, run, sanitizers
+│   ├── compiled.py                      # one record per compiled language: suffix, compiler, flags
 │   ├── languages.py                     # a course's languages: [languages.c], not-yet-supported ones, flags in lectures
 │   ├── attempts.py                      # pytest hooks: host records or run-local event export
 │   ├── attempt_records.py               # shared host attempt writer and failing-code snapshots

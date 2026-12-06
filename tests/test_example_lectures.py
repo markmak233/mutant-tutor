@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import contextlib
 import io
-import shutil
 import subprocess
 import sys
 import types
@@ -35,6 +34,7 @@ from pathlib import Path
 
 import pytest
 
+from tutor.compiled import CPP
 from tutor.materials.html import TARGET_CHARS, read_html
 from tutor.testkit_c import ALWAYS_FLAGS, DEFAULT_FLAGS, LINK_FLAGS, host_problem
 
@@ -43,20 +43,11 @@ LECTURES = sorted(ROOT.glob("*/*.html"))
 C_LECTURES = [p for p in LECTURES if p.parent.name.startswith("c-")]
 CPP_LECTURES = [p for p in LECTURES if p.parent.name.startswith("cpp-")]
 PYTHON_LECTURES = [p for p in LECTURES if p not in C_LECTURES + CPP_LECTURES]
-# What the C++ lectures compile with (their own `g++ -Wall -std=c++17` line).
-CPP_FLAGS = ("-std=c++17", "-Wall")
-# The sanitizers as C's builds have them, without the one option that is C's alone: C++
-# refuses an undeclared function by itself, and g++ under -Werror refuses the option.
-CPP_ALWAYS_FLAGS = tuple(flag for flag in ALWAYS_FLAGS
-                         if flag != "-Werror=implicit-function-declaration")
 # How many sections each lecture is written in: one per <h2>, the page title joining the first.
 SECTIONS = 8
 needs_cc = pytest.mark.skipif(host_problem() is not None, reason=str(host_problem()))
-# The C++ compiler by the name every toolchain installs (gcc's g++, clang's clang++); the
-# sanitizers are the C compiler's, so its problem (none, or Windows) is C++'s too.
-needs_cxx = pytest.mark.skipif(
-    host_problem() is not None or shutil.which("c++") is None,
-    reason=str(host_problem() or "no C++ compiler: `c++` was not found"))
+needs_cxx = pytest.mark.skipif(host_problem(language=CPP) is not None,
+                               reason=str(host_problem(language=CPP)))
 
 
 def _id(path: Path) -> str:
@@ -240,4 +231,6 @@ def test_a_lectures_c_programs_print_what_the_lecture_shows(path, tmp_path):
 @needs_cxx
 @pytest.mark.parametrize("path", CPP_LECTURES, ids=_id)
 def test_a_lectures_cpp_programs_print_what_the_lecture_shows(path, tmp_path):
-    _check_programs(path, tmp_path, "cpp", ["c++", *CPP_FLAGS, "-Werror", *CPP_ALWAYS_FLAGS])
+    # The lectures' own flags (`g++ -Wall -std=c++17`) are C++'s defaults.
+    _check_programs(path, tmp_path, "cpp",
+                    [CPP.compiler, *CPP.default_flags, "-Werror", *CPP.always_flags])
