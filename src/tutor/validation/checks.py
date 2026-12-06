@@ -28,6 +28,10 @@ error ("broken") and one that crashes or trips a sanitizer fails its tests ("kil
 differs: rule `safe` reads the C files with csource.py and refuses unless the course runs its
 tests in a container; rule 1 compiles the reference with warnings as errors; rule `api` reads
 tokens; rule `main` asks a whole program for its main; rule 5 does not apply.
+
+A C++ exercise ("language": "cpp") goes the same way with .cpp files: the rules ask
+`ex.compiled` (the language's record in tutor.compiled, None for Python) instead of comparing
+the language with "c", and csource.py reads the code as C++.
 """
 
 from __future__ import annotations
@@ -217,14 +221,16 @@ def check_format(ex: ExerciseFiles) -> RuleResult:
 def check_safety(ex: ExerciseFiles) -> RuleResult:
     """Every .py file a run copies in, subfolders included, since pytest collects tests and
     conftest.py files recursively (student.py is the owner's and is replaced in every
-    run), and every solution file that validation runs. For a C exercise also every .c and
-    .h file a run compiles (csource.py), and the course must run its tests in a container."""
-    c = ex.language == "c"
+    run), and every solution file that validation runs. For a C or C++ exercise also every
+    source and .h file a run compiles (csource.py), and the course must run its tests in a
+    container."""
+    c = ex.compiled  # the compiled language's record; None for Python
     try:
         # The imports this framework may use, plus any the workspace allows.
         allowed = allowed_imports(ex.metadata["framework"],
                                   workspace_allow_imports(ex.exercise_dir))
-        headers = (csource.C_HEADERS | workspace_allow_headers(ex.exercise_dir)) if c else None
+        headers = (csource.standard_headers(c.key) | workspace_allow_headers(ex.exercise_dir)
+                   if c else None)
         _ = ex.run_env  # reads the course's C flags, which must be well formed
     except ValueError as e:
         return RuleResult("safe", "static safety", Status.FAIL, str(e), 0.0)
@@ -238,10 +244,11 @@ def check_safety(ex: ExerciseFiles) -> RuleResult:
     # oracle and tests are Python.)
     files = {name: path for name, path in copied.items() if name.endswith(".py")}
     c_files = {name: path for name, path in copied.items()
-               if c and name.endswith((".c", ".h"))}
+               if c and name.endswith((c.suffix, ".h"))}
     solution_files = [ex.reference, ex.skeleton, *ex.mutants, ex.oracle, ex.oracle_test]
     for path in filter(None, solution_files):
-        (c_files if path.suffix == ".c" else files)[f"{path.parent.name}/{path.name}"] = path
+        compiled_file = c is not None and path.suffix == c.suffix
+        (c_files if compiled_file else files)[f"{path.parent.name}/{path.name}"] = path
     # conftest.py, pytest.ini and the like run code or change settings before any test.
     found = [f"{name} is not allowed in an exercise (pytest runs it on its own)"
              for name in config_files(copied)]
@@ -250,15 +257,16 @@ def check_safety(ex: ExerciseFiles) -> RuleResult:
                   for hazard in find_hazards(path.read_text(encoding="utf-8"), allowed)]
     if c:
         # An `#include "..."` may name a file the run puts beside the code: the exercise's own
-        # top-level files and student.c.
+        # top-level files and student.c (student.cpp).
         local = {name for name in copied if "/" not in name} | {ex.student_file}
         for name, path in c_files.items():
             found += [f"{name} {hazard}" for hazard in csource.find_hazards(
-                path.read_text(encoding="utf-8"), headers, local)]
+                path.read_text(encoding="utf-8"), headers, local, c.key)]
         if image_for(ex.run_files(ex.skeleton).values()) is None:
-            # A static check cannot bound what C does, so its runs need the container
-            # (docs/design/execution.md). Not a fault of the exercise, but nothing may run.
-            found.append("C code runs only in a container: set [isolation] runner = "
+            # A static check cannot bound what C or C++ does, so its runs need the
+            # container (docs/design/execution.md). Not a fault of the exercise, but nothing
+            # may run.
+            found.append(f"{c.title} code runs only in a container: set [isolation] runner = "
                          '"container" in the course\'s workspace.toml and build the image '
                          "(python -m tutor.container build)")
     if found:
@@ -269,7 +277,7 @@ def check_safety(ex: ExerciseFiles) -> RuleResult:
 
 def _copied(ex: ExerciseFiles) -> dict[str, Path]:
     """The files a run copies into its directory, by their path there, without the code
-    under test (student.py or student.c)."""
+    under test (student.py, student.c or student.cpp)."""
     return copied_files({name: path for name, path in ex.run_files(ex.skeleton).items()
                          if name != ex.student_file})
 
@@ -278,7 +286,7 @@ def check_main(ex: ExerciseFiles, timeout_s: float) -> RuleResult:
     """Rule main: what a student types first, `python student.py`, does something.
     Static for both interfaces; a function exercise's reference is also run (no arguments,
     in a temp copy), since its main block calls the student's function on the example."""
-    if ex.language == "c":
+    if ex.compiled:
         return _check_main_c(ex)
     standalone = ex.metadata.get("standalone")
     if standalone is None:  # an exercise written before the rule (2026-10-29)
@@ -310,14 +318,16 @@ def check_main(ex: ExerciseFiles, timeout_s: float) -> RuleResult:
 
 
 def _check_main_c(ex: ExerciseFiles) -> RuleResult:
-    """Rule main for C: a whole program's student.c and reference.c define main, so the
-    learner compiles and runs it as the course does. A function exercise's main is the given
-    driver.c, and a second one would not link, which rule 1 shows."""
+    """Rule main for C and C++: a whole program's student.c and reference.c (.cpp) define
+    main, so the learner compiles and runs it as the course does. A function exercise's main
+    is the given driver.c, and a second one would not link, which rule 1 shows."""
+    suffix, key = ex.compiled.suffix, ex.compiled.key
     if ex.metadata.get("interface") != "file":
         return RuleResult("main", "runs on its own", Status.NOT_APPLICABLE,
-                          "a function exercise: driver.c holds main", 0.0)
-    missing = [name for name, path in (("student.c", ex.skeleton), ("reference.c", ex.reference))
-               if "main" not in csource.defines(path.read_text(encoding="utf-8"))]
+                          f"a function exercise: driver{suffix} holds main", 0.0)
+    missing = [name for name, path in ((ex.student_file, ex.skeleton),
+                                       (f"reference{suffix}", ex.reference))
+               if "main" not in csource.defines(path.read_text(encoding="utf-8"), key)]
     if missing:
         return RuleResult("main", "runs on its own", Status.FAIL,
                           f"{' and '.join(missing)} define no main: a whole program needs one",
@@ -341,7 +351,7 @@ def check_reference_passes(ex: ExerciseFiles, timeout_s: float,
     test at the default partition count, the one a student's own run uses."""
     # C: the reference itself must compile without a warning under the course's flags, as
     # the course asks of its students; an owner's own solution (held-out) need not.
-    strict = {C_STRICT_ENV: "1"} if ex.language == "c" and candidate is None else None
+    strict = {C_STRICT_ENV: "1"} if ex.compiled and candidate is None else None
     r = _run(ex, candidate or ex.reference, timeout_s, DEFAULT_PARTITIONS, strict)
     if r.outcome is Outcome.PASSED:
         return RuleResult("1", "reference passes", Status.OK, _summary(r), r.duration_s)
@@ -361,7 +371,7 @@ def check_skeleton_fails(ex: ExerciseFiles, timeout_s: float) -> RuleResult:
         detail = "skeleton passes: the tests do not check anything the student must write"
     elif r.outcome is Outcome.ERROR:
         detail = (f"skeleton errors before any test runs ("
-                  f"{'does it compile?' if ex.language == 'c' else 'import/syntax?'}): "
+                  f"{'does it compile?' if ex.compiled else 'import/syntax?'}): "
                   f"{_summary(r)}")
     else:
         detail = "skeleton timed out"
@@ -454,9 +464,9 @@ def check_distribution(ex: ExerciseFiles, timeout_s: float,
       since Hadoop may run a combiner zero, one or many times;
     - every MRJob exercise on the inline runner: it passes with each key's values in
       reverse order, since Hadoop gives a reducer its values in no promised order."""
-    if ex.language == "c":
+    if ex.compiled:
         return RuleResult("5", "distribution", Status.NOT_APPLICABLE,
-                          "C: nothing is distributed", 0.0)
+                          f"{ex.compiled.title}: nothing is distributed", 0.0)
     partition_check = ex.metadata.get("partition_check", False)
     combiner_check = ex.metadata.get("combiner_check", False)
     value_order = (ex.metadata.get("framework") == "mrjob"
@@ -504,8 +514,8 @@ def check_api_constraints(ex: ExerciseFiles) -> RuleResult:
         return RuleResult("api", "api constraints", Status.NOT_APPLICABLE,
                           "no constraints in metadata", 0.0)
     source = ex.reference.read_text(encoding="utf-8")
-    if ex.language == "c":
-        violations = csource.find_violations(source, constraints)
+    if ex.compiled:
+        violations = csource.find_violations(source, constraints, ex.compiled.key)
         if violations:
             return RuleResult("api", "api constraints", Status.FAIL,
                               "reference breaks its own constraints: " + "; ".join(violations),

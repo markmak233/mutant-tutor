@@ -62,7 +62,7 @@ explained before code since it touches `validation/`):
   function and MRJob entry points have no dots, file-level Spark ones are `Class.run`; in a
   manifest, priority marks name listed exercises, each at most once.
 - The models are also exported as JSON Schema files in `schemas/` (`python -m tutor.schema
-  --export`; a C exercise's model as `metadata-c.schema.json`), so an assistant that is not running Python, and phase 3's structured output,
+  --export`; a C exercise's model as `metadata-c.schema.json`, a C++ one's as `metadata-cpp.schema.json`), so an assistant that is not running Python, and phase 3's structured output,
   read the same definition; a test fails if the exported files differ from the models.
   JSON Schema holds the fields only, not the cross-field rules, so `python -m tutor.schema`
   stays the check that counts.

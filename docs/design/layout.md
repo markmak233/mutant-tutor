@@ -95,7 +95,7 @@ smartCodingReview/                       # public repo (the `tutor/` above), cod
 │   ├── execution.py                     # P1 copy to temp dir -> subprocess pytest -> delete
 │   ├── processes.py                     # a run's processes, ended together (process group / Job Object)
 │   ├── container.py                     # the test image: build, run limits, status; image_recipe.py its Dockerfile
-│   ├── validation/                      # P1 the checks; P2 rule 0, P3a the safety check (internals designed before coding); C: csource.py
+│   ├── validation/                      # P1 the checks; P2 rule 0, P3a the safety check (internals designed before coding); C and C++: csource.py
 │   ├── testkit.py                       # P2a run a file-level program, read part-*, compare output
 │   ├── testkit_c.py                     # C and C++ exercises' tests: compile once, run, sanitizers
 │   ├── compiled.py                      # one record per compiled language: suffix, compiler, flags

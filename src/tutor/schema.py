@@ -128,15 +128,19 @@ class Metadata(_Strict):
 # --- C exercises (docs/design/execution.md, "Other languages") ------------------------------------
 # A model of their own rather than new fields in Metadata: Metadata's JSON Schema goes to the
 # generate and repair models inside ExerciseDraft, and the Python prompts were calibrated
-# with exactly that text. A C metadata.json says "language": "c", which picks this model.
+# with exactly that text. A C metadata.json says "language": "c", which picks this model;
+# a C++ one says "cpp" and has the same fields (CppMetadata).
 
-LANGUAGES = ("python", "c")
+LANGUAGES = ("python", "c", "cpp")
 CIdentifier = Annotated[str, Field(pattern=r"^[A-Za-z_]\w*$")]
 
 
 class CConstraints(_Strict):
     """Static API constraints of a C exercise, checked on its tokens by validation/csource.py
     (comments and string literals left out)."""
+
+    # C++ exercises use it too. The docstring keeps saying C: it is part of the JSON Schema
+    # a C draft's model is sent, which stays as it was.
 
     forbidden_calls: list[Name] = Field(default=[], description=(
         'Functions or macros that must not be used, e.g. "qsort" when the exercise is to '
@@ -171,15 +175,33 @@ class CMetadata(_Strict):
     source: Literal["synthetic"] | Source
 
 
+class CppMetadata(CMetadata):
+    """solutions/<id>/metadata.json of a C++ exercise: CMetadata's fields, with .cpp code
+    (student.cpp, reference.cpp, skeleton.cpp, mutants/*.cpp; a function exercise's given
+    driver.cpp and student.h). `entry_point` and `required_definitions` name a member
+    function by its own name (`add`, not `Trip::add`)."""
+
+    language: Literal["cpp"]
+    framework: Literal["cpp"]
+
+
+# The model of each language that has one of its own, by metadata.json's "language".
+_COMPILED_MODELS: dict[str, type[BaseModel]] = {"c": CMetadata, "cpp": CppMetadata}
+
+
 def metadata_model(data: object) -> type[BaseModel]:
     """The model a metadata.json is checked against: CMetadata when it says "language": "c",
-    else Metadata (where a `language` field is then reported as unknown)."""
-    return CMetadata if isinstance(data, dict) and data.get("language") == "c" else Metadata
+    CppMetadata for "cpp", else Metadata (where a `language` field is then reported as
+    unknown)."""
+    language = data.get("language") if isinstance(data, dict) else None
+    return _COMPILED_MODELS.get(language, Metadata) if isinstance(language, str) else Metadata
 
 
 def language_of(metadata: object) -> str:
-    """"c" or "python" (no `language`, an exercise from before C, or not a C one)."""
-    return "c" if metadata_model(metadata) is CMetadata else "python"
+    """"c", "cpp" or "python" (no `language`, an exercise from before C, or neither of the
+    compiled ones)."""
+    model = metadata_model(metadata)
+    return next((key for key, found in _COMPILED_MODELS.items() if found is model), "python")
 
 
 class SourceRef(_Strict):
@@ -306,6 +328,7 @@ def json_schemas() -> dict[str, dict]:
     return {
         "metadata.schema.json": Metadata.model_json_schema(),
         "metadata-c.schema.json": CMetadata.model_json_schema(),
+        "metadata-cpp.schema.json": CppMetadata.model_json_schema(),
         "manifest.schema.json": Manifest.model_json_schema(),
         "generation-settings.schema.json": settings_schema(),
     }

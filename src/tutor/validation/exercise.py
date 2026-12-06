@@ -8,7 +8,9 @@ are passed in.
 
 A C exercise (metadata "language": "c") has the same layout with .c code: student.c,
 skeleton.c, reference.c, mutants/*.c, and for a function exercise a driver.c (and any .h) in
-the student-facing folder. Its tests and oracle stay Python.
+the student-facing folder. Its tests and oracle stay Python. A C++ exercise ("language":
+"cpp") is the same with .cpp code (student.cpp, a given driver.cpp); tutor.compiled holds what
+differs between the two.
 
 Every check works the same way: copy the exercise's test files into a temp dir with one
 candidate as student.py (the reference, the skeleton, a mutant, or for the held-out check
@@ -22,10 +24,12 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from tutor import compiled
+from tutor.compiled import Compiled
 from tutor.execution import DEFAULT_TIMEOUT_S
 from tutor.languages import CODE_SUFFIX
 from tutor.schema import language_of
-from tutor.testkit_c import C_FLAGS_ENV, DEFAULT_FLAGS, course_flags
+from tutor.testkit_c import C_FLAGS_ENV, course_flags
 
 # The file names the format fixes. Tests always import the code under test as `student`.
 STUDENT_FILE = "student.py"
@@ -44,7 +48,7 @@ _NOT_COPIED = {STUDENT_FILE, "hints.md", "question.md", "sample_output", "__pyca
 # slow rather than wrong until it is measured; tests check every framework the format
 # allows is listed here.
 # C is light: a compile and small programs, no JVM (measured with the examples, 2026-11-07).
-LIGHT_FRAMEWORKS = frozenset({"python", "mrjob", "c"})
+LIGHT_FRAMEWORKS = frozenset({"python", "mrjob", "c", "cpp"})
 HEAVY_FRAMEWORKS = frozenset({"pyspark-rdd", "pyspark-df"})
 
 
@@ -75,23 +79,32 @@ class ExerciseFiles:
 
     @property
     def language(self) -> str:
-        """"python" or "c" (schema.language_of)."""
+        """"python", "c" or "cpp" (schema.language_of)."""
         return language_of(self.metadata)
 
     @property
+    def compiled(self) -> Compiled | None:
+        """The record of a C or C++ exercise's language (tutor.compiled); None for Python.
+        What the rules ask instead of comparing the language with "c"."""
+        return compiled.get(self.language)
+
+    @property
     def student_file(self) -> str:
-        """What the tests compile or import as the code under test: student.py or student.c."""
+        """What the tests compile or import as the code under test: student.py, student.c
+        or student.cpp."""
         return "student" + CODE_SUFFIX[self.language]
 
     @property
     def run_env(self) -> dict[str, str]:
-        """Variables every test run of this exercise needs: for C, the course's compiler
-        flags, since a run in a container cannot read workspace.toml. Empty for Python.
-        ValueError when the course's flags are malformed."""
-        if self.language != "c":
+        """Variables every test run of this exercise needs: for C and C++, the course's
+        compiler flags for that language, since a run in a container cannot read
+        workspace.toml. Empty for Python. ValueError when the course's flags are malformed."""
+        language = self.compiled
+        if language is None:
             return {}
-        flags = course_flags(self.exercise_dir)
-        return {C_FLAGS_ENV: json.dumps(list(DEFAULT_FLAGS) if flags is None else flags)}
+        flags = course_flags(self.exercise_dir, language)
+        return {C_FLAGS_ENV: json.dumps(list(language.default_flags) if flags is None
+                                        else flags)}
 
     @property
     def heavy(self) -> bool:

@@ -814,11 +814,13 @@ def test_every_framework_the_format_allows_is_light_or_heavy():
     an unlisted one would silently count as heavy."""
     from typing import get_args
 
-    from tutor.schema import CMetadata
+    from tutor.schema import CMetadata, CppMetadata
     from tutor.validation.exercise import HEAVY_FRAMEWORKS, LIGHT_FRAMEWORKS
 
+    # Every model of the format: Python's frameworks, then each compiled language's own.
     allowed = {*get_args(Metadata.model_fields["framework"].annotation),
-               *get_args(CMetadata.model_fields["framework"].annotation)}
+               *get_args(CMetadata.model_fields["framework"].annotation),
+               *get_args(CppMetadata.model_fields["framework"].annotation)}
     assert allowed == LIGHT_FRAMEWORKS | HEAVY_FRAMEWORKS
     assert not LIGHT_FRAMEWORKS & HEAVY_FRAMEWORKS
 

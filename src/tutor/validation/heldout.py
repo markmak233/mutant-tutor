@@ -38,7 +38,7 @@ exercise is still wrong (phase 5).
 
 The owner's code is run like their own pytest runs (it is theirs, so it skips the static
 safety check); a model's files and the exercise's files must pass that check first, as for
-validation: a model's .py by safety.find_hazards, a model's .c by csource.find_hazards
+validation: a model's .py by safety.find_hazards, a model's .c or .cpp by csource.find_hazards
 with the headers rule `safe` allows (2026-12-05; until then a model's file in a C exercise
 was never run, there being no writer for C). Every run is
 in a temp dir, so the attempts plugin does not log it.
@@ -200,8 +200,9 @@ def check_heldout(ex: ExerciseFiles, candidates: list[Candidate],
     # A model's file is code from outside, like a generated exercise: the same static check
     # before anything runs it. The owner's own code is not checked, as in their own runs.
     # The same lists rule `safe` has just used on the exercise: Python's imports, C's headers.
-    if ex.language == "c":
-        allowed = csource.C_HEADERS | workspace_allow_headers(ex.exercise_dir)
+    if ex.compiled:
+        allowed = (csource.standard_headers(ex.compiled.key)
+                   | workspace_allow_headers(ex.exercise_dir))
     else:
         allowed = allowed_imports(ex.metadata["framework"],
                                   workspace_allow_imports(ex.exercise_dir))
@@ -225,11 +226,12 @@ def _model_hazards(ex: ExerciseFiles, path: Path, allowed: frozenset[str]) -> li
     if path.suffix != CODE_SUFFIX[ex.language]:
         return [f"a {path.suffix} file in a {ex.language} exercise: no static check fits it"]
     source = path.read_text(encoding="utf-8")
-    if ex.language == "c":
-        # As rule `safe` reads a C file (checks.check_safety): an `#include "..."` may name
-        # the exercise's own top-level files and student.c.
+    if ex.compiled:
+        # As rule `safe` reads a C or C++ file (checks.check_safety): an `#include "..."`
+        # may name the exercise's own top-level files and student.c (student.cpp).
         local = {name for name in ex.run_files(ex.skeleton) if "/" not in name}
-        return csource.find_hazards(source, allowed, local | {ex.student_file})
+        return csource.find_hazards(source, allowed, local | {ex.student_file},
+                                    ex.compiled.key)
     return find_hazards(source, allowed)
 
 

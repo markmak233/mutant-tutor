@@ -26,13 +26,14 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from tutor import compiled
 from tutor.testkit_c import check_flags
 
 SUPPORTED = ("c",)
 C_KEYS = frozenset({"flags"})
 # The suffix of each language's code files: student<suffix>, skeleton<suffix>,
 # reference<suffix>, mutants/*<suffix> (validation/exercise.py lays the files out).
-CODE_SUFFIX = {"python": ".py", "c": ".c"}
+CODE_SUFFIX = {"python": ".py", **{key: found.suffix for key, found in compiled.LANGUAGES.items()}}
 # Toolchains of languages not supported yet, by the name a [requires] entry would give them.
 TOOLCHAINS = {
     "javac": "Java", "maven": "Java", "mvn": "Java", "gradle": "Java",

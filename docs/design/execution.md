@@ -662,17 +662,30 @@ themselves, so a cheap layer comes first and a stronger one later.
     and test kit), so little is left to guess; a language with a path of its own still
     waits for a course. What no course decided is a default the course can change or that
     stays out: `-std=c++17 -Wall`; tests are pytest running the compiled program, as for
-    C, with no GoogleTest; the standard library only, no third-party libraries. Not built
-    yet. The steps, as C's were: (1) validation: a record per compiled language in
-    `tutor.languages` (suffix, compiler, default flags, `[requires]` name, standard
-    headers) that the `language == "c"` branches read; `[languages.cpp]`, one language
-    per course; `testkit_c.build` picks the compiler by the sources' suffix (and leaves
-    out `-Werror=implicit-function-declaration`, which g++ refuses); `csource.py` learns
-    raw string literals and digit separators, which would otherwise put its tokens out of
-    step, and C++'s headers, without `<thread>`, `<filesystem>` and the like; (2) g++ in
-    the image and C++ on the Environment page; (3) generation, with prompt parts of its
-    own and a regression set over the synthetic lectures; (4) the learner's side: run
-    commands, `tutor test`, hints (an uncaught exception), the judge, held-out solutions.
+    C, with no GoogleTest; the standard library only, no third-party libraries. The
+    steps, as C's were: (1) validation, built except its examples and the image's g++:
+    a record per compiled language in `tutor.compiled` (suffix, compiler, default flags,
+    `[requires]` name) that the validator reads through `ExerciseFiles.compiled` instead
+    of comparing the language with "c"; `testkit_c.build` picks the compiler by the
+    sources' suffix (and leaves out `-Werror=implicit-function-declaration`, which g++
+    refuses); metadata says `"language": "cpp"` (`schema.CppMetadata`, CMetadata's fields;
+    `metadata-cpp.schema.json`), and the shapes are C's: a whole program in student.cpp,
+    or student.cpp with a given driver.cpp and student.h, where a class's declaration
+    goes when the student writes its member functions. `csource.py` reads C++ with the
+    same tokens and rules, and three additions that keep it in step with the compiler:
+    a number is one token, so a digit separator (`1'000`) does not open a character
+    literal and hide what follows; a raw string literal is refused, not read (inside one
+    a backslash at a line's end joins nothing, while the check joins lines first, so the
+    two readings could be made to differ; the lectures teach none); a literal path a file
+    stream is made from is held to `fopen`'s rule. Its headers are C++17's without
+    `<thread>` and what goes with it, `<filesystem>`, `<random>` and `<regex>`; a course
+    allows more in `[safety] allow_headers`. `required_definitions` and `entry_point`
+    name a member function by its own name. A course cannot declare `[languages.cpp]`
+    until generation (3) exists: declared earlier, its exercises would be generated as
+    Python. (2) g++ in the image and C++ on the Environment page; (3) generation, with
+    prompt parts of its own and a regression set over the synthetic lectures; (4) the
+    learner's side: run commands, `tutor test`, hints (an uncaught exception), the judge,
+    held-out solutions.
   - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
     differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
     test with JUnit, which bears on whether tests stay pytest.
