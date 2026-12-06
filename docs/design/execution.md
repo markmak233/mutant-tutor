@@ -724,8 +724,12 @@ themselves, so a cheap layer comes first and a stronger one later.
     and four of its own, each written from output measured with clang and with g++ 14: an
     exception nobody caught (the two standard libraries word it differently), the wrong
     form of delete (reported at run time only on Linux), a member function declared and
-    never defined, and the header g++ says a name needs. To build: the judge, held-out
-    solutions. (5) `[languages.cpp]` opened, with
+    never defined, and the header g++ says a name needs. The teaching judge reads a C++
+    exercise as it reads a C one: the same four points, a paragraph on what differs in C++
+    in place of C's (a class the student implements is declared in the given student.h),
+    C's tags and the sentence naming them, its files by their own names, and a hash of
+    its own; C's prompt is byte for byte as it was (pinned in `tests/test_judge.py`). Not
+    calibrated, and no real model has read it. To build: held-out solutions. (5) `[languages.cpp]` opened, with
     what hangs on a course's languages (`languages.LANGUAGES`, which the page's "Add a
     language", doctor's parts and the host setup page all read, so none of them can show
     C++ earlier): the Environment page's language part (adding and removing C++, its flags

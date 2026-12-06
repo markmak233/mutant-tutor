@@ -23,6 +23,7 @@ from tutor.judge.calibrate import (
 )
 from tutor.judge.teaching import (
     C_SYSTEM,
+    CPP_SYSTEM,
     POINTS,
     SYSTEM,
     Judge,
@@ -480,3 +481,111 @@ def test_a_c_verdict_is_saved_and_its_hash_is_cs_own(tmp_path):
     # C's inputs never hash like Python's, the same texts given.
     c_inputs = gather(batch, "cdemo", workspace)
     assert c_inputs.key() != replace(c_inputs, language="python", given={}).key()
+
+
+# --- C++ exercises: judged as C ones are, with C++'s own paragraph ---------------------------
+
+
+def make_cpp_exercise(batch, with_question_md=True):
+    """A C++ function exercise on a class: student.cpp with the question in its opening
+    comment, the header with the class's declaration and the driver the student gets,
+    skeleton.cpp and reference.cpp. A stray .c file in the folder is not one of its files."""
+    exercise, solution = batch / "exercises" / "cppdemo", batch / "solutions" / "cppdemo"
+    exercise.mkdir(parents=True)
+    solution.mkdir(parents=True)
+    question = "/*\n# Trip\n\nWrite `Trip::total`.\n*/\n"
+    if with_question_md:
+        (exercise / "question.md").write_text("# Trip\n\nWrite `Trip::total`.\n",
+                                              encoding="utf-8")
+    (exercise / "student.cpp").write_text(
+        question + '#include "student.h"\nint Trip::total() const { return 42; /* the '
+        "owner's */ }\n", encoding="utf-8")
+    (exercise / "student.h").write_text(
+        "class Trip {\npublic:\n    int total() const;\nprivate:\n    int total_ = 0;\n};\n",
+        encoding="utf-8")
+    (exercise / "driver.cpp").write_text(
+        '#include "student.h"\nint main() { Trip t; return t.total(); }\n', encoding="utf-8")
+    (exercise / "notes.c").write_text("int stray;\n", encoding="utf-8")
+    (exercise / "test_student.py").write_text("def test_total():\n    assert True\n",
+                                              encoding="utf-8")
+    (exercise / "hints.md").write_text(
+        "# Hints\n\n## Useful functions\n\n`const` after the parameters.\n\n## Hint 1\n\n"
+        "the hint text\n", encoding="utf-8")
+    (solution / "skeleton.cpp").write_text(
+        question + '#include "student.h"\nint Trip::total() const { return -1; }\n',
+        encoding="utf-8")
+    (solution / "reference.cpp").write_text(
+        '#include "student.h"\nint Trip::total() const { return total_; }\n', encoding="utf-8")
+    (solution / "metadata.json").write_text(json.dumps({
+        "id": "cppdemo", "language": "cpp", "framework": "cpp", "interface": "function",
+        "source": {"lecture": "L2.2", "pdf_pages": "2"}}), encoding="utf-8")
+
+
+def test_a_cpp_exercise_is_judged_from_its_cpp_files_between_tags(tmp_path):
+    workspace, batch = make_workspace(tmp_path)
+    make_cpp_exercise(batch)
+    inputs = gather(batch, "cppdemo", workspace)
+    shared, own = user_prompt(inputs).parts
+
+    # The header with the class and the driver are what the student reads; a .c file is not
+    # a file of a C++ exercise.
+    assert inputs.language == "cpp" and sorted(inputs.given) == ["driver.cpp", "student.h"]
+    assert "<lecture>\n" in shared and "Lecture_2.2-Demo page 2" in shared
+    assert "<question>\n# Trip\n\nWrite `Trip::total`.\n\n</question>" in own
+    assert "(student.cpp):\n<starting_file>\n" in own and "return -1;" in own
+    assert "(driver.cpp):\n<given_file>\n" in own and "(student.h):\n<given_file>\n" in own
+    assert "class Trip {" in own
+    assert "(reference.cpp, never shown to the student):\n<reference>\n" in own
+    for hidden in ("the owner's", "def test_total", "the hint text", "```", "student.c)",
+                   "int stray"):
+        assert hidden not in own
+
+
+def test_a_cpp_question_without_question_md_is_the_opening_comment(tmp_path):
+    workspace, batch = make_workspace(tmp_path)
+    make_cpp_exercise(batch, with_question_md=False)
+
+    assert gather(batch, "cppdemo", workspace).question == "# Trip\n\nWrite `Trip::total`."
+
+
+def test_cpps_system_prompt_is_pythons_plus_what_cpp_adds_with_cs_boundary(tmp_path):
+    """The four points are worded once. C++ adds a paragraph of its own and the boundary C
+    has, word for word; C's prompt is what it was."""
+    head, tail = SYSTEM.rsplit("\n\n", 1)
+
+    assert system_prompt("cpp") is CPP_SYSTEM and system_prompt("c") is C_SYSTEM
+    assert system_prompt("python") is SYSTEM
+    assert CPP_SYSTEM.startswith(head) and CPP_SYSTEM.endswith(tail)
+    assert "This exercise is in C++. The student writes student.cpp" in CPP_SYSTEM
+    assert "the header holds the\nclass's declaration" in CPP_SYSTEM
+    assert "This exercise is in C." not in CPP_SYSTEM and "driver.c " not in CPP_SYSTEM
+    boundary = C_SYSTEM[C_SYSTEM.index("Text between <lecture>"):]
+    assert CPP_SYSTEM.endswith(boundary)
+    workspace, batch = make_workspace(tmp_path)
+    make_cpp_exercise(batch)
+    prompt = user_prompt(gather(batch, "cppdemo", workspace))
+    for tag in ("lecture", "question", "starting_file", "given_file", "useful_functions",
+                "reference"):
+        assert f"<{tag}>" in prompt and f"<{tag}> and </{tag}>" in CPP_SYSTEM.replace("\n", " ")
+    # C's system prompt, pinned by hash before C++'s paragraph was split off beside it.
+    assert sha(C_SYSTEM) == "29ee5eb9e2a7e858e045a08cacea3f5f5f27b8359e5e68e10e24c3737826f093"
+
+
+def test_a_cpp_verdict_is_saved_and_its_hash_is_cpps_own(tmp_path):
+    """The whole path for a C++ exercise: gathered, asked with C++'s system prompt, saved,
+    kept; the same texts as a C exercise's hash differently."""
+    workspace, batch = make_workspace(tmp_path)
+    make_cpp_exercise(batch)
+    calls = []
+
+    def model(config, messages, **kwargs):
+        calls.append(messages)
+        return llm.Reply(verdict_json("yyyn"), 1000, 100, 0.1)
+
+    assert write(batch, "cppdemo", workspace, judge_with(model))[0] == "yyyn"
+    assert calls[0][0]["content"] == CPP_SYSTEM
+    assert write(batch, "cppdemo", workspace, judge_with(model)) == ("kept: yyyn", None)
+    assert len(calls) == 1
+    inputs = gather(batch, "cppdemo", workspace)
+    assert inputs.key() != replace(inputs, language="c").key()
+    assert inputs.key() != replace(inputs, language="python", given={}).key()
