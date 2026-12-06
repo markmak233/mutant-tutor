@@ -1,4 +1,5 @@
-"""`python -m tutor.graph plan / resume`: the loop that drives a batch (graph/__main__.py).
+"""`python -m tutor.graph plan / resume`: the loop that drives a batch (graph/__main__.py),
+and `items`, which runs a fixed set of plan items with no plan (the end of this file).
 
 The real command line, the real SQLite checkpoint and the owner's plan.json; only the graph's
 nodes are stand-ins (FakeBatch), with the real graph's shape: plan -> approve (interrupt) ->
@@ -276,3 +277,119 @@ def test_a_plan_call_waiting_for_an_assistant_stops_the_batch(course, fake, caps
     assert resume() == 0  # the plan call is made again, and the plan waits for the owner
     out = capsys.readouterr().out
     assert "continuing the stopped run at: plan" in out and "Paused." in out
+
+
+# --- `items`: a fixed set of plan items, with no plan and no approval ---------------------
+
+
+class FakeItems:
+    """Stands in for the item graph in `items`: what each item does is set by its id, so
+    the order the items run in does not matter. `calls` lists the ids that were run."""
+
+    def __init__(self, deps):
+        self.deps = deps
+        self.calls: list[str] = []
+        self.discard: set[str] = set()  # ids whose draft never validates
+        self.crash: set[str] = set()  # ids whose run raises (a model that cannot be reached)
+        self.wait: set[str] = set()  # ids that leave a request for an assistant
+
+    def build_item(self, deps):
+        return self
+
+    def stream(self, state, **kw):
+        ident = state["item"].id
+        self.calls.append(ident)
+        if ident in self.wait:
+            raise AwaitingAnswer(self.deps.drafts / f"req-{ident}.json")
+        if ident in self.crash:
+            raise ConnectionError("the model cannot be reached")
+        outcome = "discarded" if ident in self.discard else "saved"
+        # The real save and discard nodes write the item's line in generation.jsonl.
+        self.deps.generation_log.parent.mkdir(parents=True, exist_ok=True)
+        with self.deps.generation_log.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"exercise": ident, "outcome": outcome}) + "\n")
+        node = "discard" if outcome == "discarded" else "save"
+        yield {node: {"outcome": outcome, "failure": "rule 1 FAIL" if node == "discard" else None}}
+
+
+@pytest.fixture
+def item_set(course, monkeypatch):
+    """A set of three items in a file, and the stand-in graph that runs them."""
+    from tutor.graph.nodes import Deps
+    from tutor.llm import LLMConfig
+
+    deps = Deps(workspace=course, batch_dir=course / "batches" / "2026-12-06_p3-set",
+                config=LLMConfig("glm-flash", "glm", "http://x/v1", "glm-5.3-flash"))
+    fake = FakeItems(deps)
+    monkeypatch.setattr("tutor.graph.build.build_item", fake.build_item)
+    monkeypatch.setattr(cli, "_deps", lambda workspace, batch_dir, profiles, settings: deps)
+    path = course.parent / "set.json"
+    path.write_text(json.dumps([plan_item("alpha"), plan_item("bravo"), plan_item("charlie")]),
+                    encoding="utf-8")
+    fake.path = path
+    return fake
+
+
+def run_set(fake):
+    return cli.main(["items", str(fake.path), "--batch", "set"])
+
+
+def log_of(fake) -> list[tuple[str, str]]:
+    lines = fake.deps.generation_log.read_text(encoding="utf-8").splitlines()
+    return [(row["exercise"], row["outcome"]) for row in map(json.loads, lines)]
+
+
+def test_items_runs_every_item_of_the_set_in_order(item_set, capsys):
+    item_set.discard = {"bravo"}
+    # A discarded item is a result of the run, not a failure of the command.
+    assert run_set(item_set) == 0
+    assert item_set.calls == ["alpha", "bravo", "charlie"]
+    out = capsys.readouterr().out
+    assert "3 items: glm-flash" in out
+    assert "saved     alpha" in out and "discarded bravo" in out and "saved     charlie" in out
+    # Only the saved ones are the batch's exercises.
+    manifest = json.loads((item_set.deps.batch_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["exercises"] == ["alpha", "charlie"]
+
+
+def test_an_item_that_stops_on_an_error_does_not_stop_the_others(item_set, capsys):
+    item_set.crash = {"alpha"}
+    assert run_set(item_set) == 1
+    assert item_set.calls == ["alpha", "bravo", "charlie"]
+    # The error has its line in the log, with what stopped it.
+    assert log_of(item_set) == [("alpha", "error"), ("bravo", "saved"), ("charlie", "saved")]
+    assert "the model cannot be reached" in capsys.readouterr().out
+
+
+def test_running_the_set_again_generates_only_what_has_no_result(item_set, capsys):
+    item_set.crash = {"alpha"}
+    item_set.discard = {"bravo"}
+    assert run_set(item_set) == 1
+    item_set.crash, item_set.calls = set(), []
+    capsys.readouterr()
+    # Saved and discarded items have their result; the error is not one, so alpha runs.
+    assert run_set(item_set) == 0
+    assert item_set.calls == ["alpha"]
+    assert "[bravo] has a result in this batch" in capsys.readouterr().out
+    # A third run has nothing left to do, and says how to start a new one.
+    item_set.calls = []
+    assert run_set(item_set) == 0 and item_set.calls == []
+    assert "use another --batch" in capsys.readouterr().out
+
+
+def test_an_item_waiting_for_an_assistant_lets_the_others_go_on(item_set, capsys):
+    item_set.wait = {"bravo"}
+    assert run_set(item_set) == cli.WAITING
+    assert item_set.calls == ["alpha", "bravo", "charlie"]
+    assert "request req-bravo waits" in capsys.readouterr().out
+    # Answered: only the waiting item runs again.
+    item_set.wait, item_set.calls = set(), []
+    assert run_set(item_set) == 0 and item_set.calls == ["bravo"]
+
+
+def test_a_set_with_a_problem_is_refused_before_anything_runs(item_set, capsys):
+    item_set.path.write_text(json.dumps([plan_item("alpha"), plan_item("alpha")]),
+                             encoding="utf-8")
+    assert run_set(item_set) == 1
+    assert item_set.calls == []
+    assert "id 'alpha' is used twice" in capsys.readouterr().err

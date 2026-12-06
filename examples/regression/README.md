@@ -14,6 +14,15 @@ Each item has the fields of a plan's item (`id`, `knowledge_point`, `lecture`, `
 the file as the pipeline reads a plan and checks that every cited section exists.
 
 A run calls real models, so it is started by hand, on a course made for it from the
-workshop's lectures (`../lectures/README.md`, "Using them"), never on a course in use. With
+workshop's lectures (`../lectures/README.md`, "Using them"), never on a course in use:
+
+```bash
+python -m tutor.graph items examples/regression/c-workshop.json --batch c-v1
+```
+
+Each item goes through the pipeline of a batch's item (generate, oracle, validate, repair),
+with no plan and no approval; its result is a line in the batch's `generation.jsonl`. An
+item that stops on an error does not stop the others, and the same command again goes on
+with the items that have no result yet. A new run takes a new `--batch` label. With
 one run per item, nine results show a direction, not a rate: read which rule each first
 draft failed, not only the count.
