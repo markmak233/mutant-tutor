@@ -65,7 +65,7 @@ Two interfaces, mixed in every batch:
 - **File-level**: write a program in the shape course assignments use (`run(inputPath, outputPath)`),
   read messy input files, write `part-*` output in an exact format. Ships a `sample_input/`.
 
-Seven synthetic examples live in [`examples/`](../examples/): `station-longest-rise` (plain Python,
+Nine synthetic examples live in [`examples/`](../examples/): `station-longest-rise` (plain Python,
 no framework), `station-average-rdd` (function-level), `station-max-file` (file-level Spark RDD),
 `station-monthly-df` (DataFrame, one ordered output file, a command-line parameter),
 `station-condition-share` (MRJob on a local Hadoop: order inversion, where a mutant that forgets
@@ -75,7 +75,10 @@ function called by a given `driver.c`). C tests stay pytest: they compile the co
 AddressSanitizer and UndefinedBehaviorSanitizer and run the program, so a mutant whose array
 is too small, or whose loop reads one past the end, is caught by the sanitizer even when its
 output happens to be right. C is validated only in a container (`pytest -m docker` runs these
-two).
+two). Two more are in C++, tested the same way: `station-rain-summary-cpp` (a whole program on
+standard input) and `station-recent-readings-cpp` (a class that owns an array: the learner
+writes its member functions, declared in a given `student.h` and called by a given
+`driver.cpp`). They are validated by hand so far: a course cannot yet generate C++ exercises.
 
 
 ## How exercises are generated

@@ -5,7 +5,8 @@ The same rules as for C (tests/test_validation_c.py), asked through the language
 and C++'s flags. The exercise is a small one written into a temporary folder: a class whose
 member functions the student writes, declared in a given student.h and called by a given
 driver.cpp. As in the C tests, `checks.image_for` is patched so rule `safe` sees a container
-while the runs go to this machine. The runs need `c++`.
+while the runs go to this machine. The runs need `c++`. The repository's two C++ examples
+are validated here too; `pytest -m docker` validates them where they count, in a container.
 """
 
 import json
@@ -17,6 +18,7 @@ from tutor import compiled
 from tutor.schema import CMetadata, CppMetadata, language_of, metadata_model, problems
 from tutor.testkit_c import C_FLAGS_ENV, host_problem
 from tutor.validation import checks, load_exercise, validate
+from tutor.validation.__main__ import format_report
 from tutor.validation.checks import (
     Status,
     check_api_constraints,
@@ -28,6 +30,10 @@ from tutor.validation.checks import (
     check_skeleton_fails,
 )
 
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+# A whole program on standard input; a class's member functions with a given driver.cpp.
+CPP_EXAMPLES = {"station-rain-summary-cpp": "3/3 killed",
+                "station-recent-readings-cpp": "4/4 killed"}
 needs_cxx = pytest.mark.skipif(host_problem(language=compiled.CPP) is not None,
                                reason=str(host_problem(language=compiled.CPP)))
 
@@ -286,3 +292,26 @@ def test_cpp_that_does_not_compile_is_an_error_not_a_failure(tmp_path, in_contai
     assert skeleton.detail.startswith("skeleton errors before any test runs (does it compile?)")
     assert check_mutants_killed(ex, 60).detail == (
         "1/2 killed; cannot run (not a useful mutant): m02_typo")
+
+
+# --- the repository's examples ------------------------------------------------------------
+
+
+@needs_cxx
+@pytest.mark.parametrize("name", CPP_EXAMPLES)
+def test_the_cpp_examples_are_valid(name, in_container):
+    report = validate(load_exercise(EXAMPLES / name / "exercise", EXAMPLES / name / "solution"))
+
+    assert report.valid, format_report(report)
+    assert report.result("3").detail == CPP_EXAMPLES[name]
+    assert report.result("4").status is Status.OK
+
+
+def test_the_class_example_names_its_member_functions(in_container):
+    """Its constraints are checked on member functions defined outside the class, the
+    constructor's initialiser list and the destructor between them."""
+    name = "station-recent-readings-cpp"
+    ex = load_exercise(EXAMPLES / name / "exercise", EXAMPLES / name / "solution")
+
+    assert check_api_constraints(ex).status is Status.OK
+    assert check_safety(ex).status is Status.OK

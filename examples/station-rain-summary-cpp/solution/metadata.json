@@ -1,0 +1,12 @@
+{
+  "id": "station-rain-summary-cpp",
+  "title": "Rain by station",
+  "topic": "cpp/vectors-structs-and-sorting",
+  "type": "implementation",
+  "difficulty": "easy",
+  "language": "cpp",
+  "framework": "cpp",
+  "interface": "file",
+  "entry_point": ["main"],
+  "source": "synthetic"
+}

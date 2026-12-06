@@ -1,8 +1,9 @@
 """The question of an exercise as Markdown, for reading in a previewer.
 
 The question lives in student.py's module docstring, the one source; question.md is made
-from it by code (no model), so the two never disagree. A C exercise keeps it in student.c's
-opening /* ... */ comment, in the Markdown layout (question_source). Two layouts:
+from it by code (no model), so the two never disagree. A C or C++ exercise keeps it in the
+opening /* ... */ comment of student.c (student.cpp), in the Markdown layout
+(question_source). Two layouts:
 
 - Markdown (docs/design/validation.md, "question.md format"; generated batches from 2026-10-31): the
   docstring is already Markdown, a raw string so LaTeX keeps its backslashes, starting with
@@ -28,7 +29,8 @@ import textwrap
 import tomllib
 from pathlib import Path
 
-from tutor.testkit_c import DEFAULT_FLAGS, course_flags
+from tutor import compiled
+from tutor.testkit_c import course_flags
 
 QUESTION_FILE = "question.md"
 REPO = Path(__file__).resolve().parents[2]
@@ -55,8 +57,8 @@ def _docstring(student_source: str) -> str:
 
 
 def c_comment(student_source: str) -> str:
-    """student.c's opening /* ... */ comment, the question; "" when the file does not start
-    with one. A " * " in front of every line, a common C style, is taken off."""
+    """student.c's (student.cpp's) opening /* ... */ comment, the question; "" when the file
+    does not start with one. A " * " in front of every line, a common C style, is taken off."""
     text = student_source.lstrip()
     if not text.startswith("/*") or "*/" not in text:
         return ""
@@ -68,8 +70,9 @@ def c_comment(student_source: str) -> str:
 
 
 def question_source(student_source: str, language: str = "python") -> str:
-    """The question as written: student.py's docstring, or student.c's opening comment."""
-    return c_comment(student_source) if language == "c" else _docstring(student_source)
+    """The question as written: student.py's docstring, or the opening comment of a compiled
+    language's student file (student.c, student.cpp)."""
+    return c_comment(student_source) if compiled.get(language) else _docstring(student_source)
 
 
 # A Markdown table row: a line that starts and ends with "|" (after any indentation).
@@ -467,16 +470,19 @@ def markdown_run_block(location: Path, commands: list[str] | None = None,
                        notes: list[str] | None = None, language: str = "python",
                        default: str | None = None, needs_arguments: bool = False) -> str:
     """The Markdown layout's "How to run": the folder, the tests, the program (the "## Run"
-    section's commands as written, else `default`: plain `python student.py`, or for C a
-    compile and run (c_run_command)), the Run section's notes, and the hint command. A
+    section's commands as written, else `default`: plain `python student.py`, or for C and
+    C++ a compile and run (c_run_command)), the Run section's notes, and the hint command. A
     Python program that takes arguments and has no "## Run" gets a note instead of the
-    bare command (`needs_arguments`); C keeps its compile line, which is right either way."""
+    bare command (`needs_arguments`); a compiled one keeps its compile line, which is right
+    either way."""
     shown = _shown(location)
     test_command, intro, note = _practice_help(location)
-    default = default or ("cc -Wall student.c -o program && ./program" if language == "c"
-                          else "python student.py")
+    # A compiled language's own compiler and file: cc and student.c, c++ and student.cpp.
+    found = compiled.get(language)
+    default = default or (f"{found.compiler} -Wall student{found.suffix} -o program && ./program"
+                          if found else "python student.py")
     # "## Run" commands are kept exactly as written, a bare one included.
-    program = commands or _program_lines([], needs_arguments and language != "c", default)
+    program = commands or _program_lines([], needs_arguments and not found, default)
     return "\n".join([
         "## How to run", "",
         intro, "",
@@ -490,23 +496,29 @@ def markdown_run_block(location: Path, commands: list[str] | None = None,
 
 
 def c_run_command(exercise_dir: Path, metadata: dict | None) -> str:
-    """How a learner compiles and runs a C exercise by hand when its question gives no
-    "## Run" section: the course's own flags ([languages.c] flags of the workspace.toml
-    above the folder, else testkit_c's defaults), and every C file the exercise gives beside
-    student.c: a function exercise's driver.c, then any other module, in name order."""
+    """How a learner compiles and runs a C or C++ exercise by hand when its question gives no
+    "## Run" section: the compiler of the metadata's language (C without one), the course's
+    own flags ([languages.<key>] flags of the workspace.toml above the folder, else the
+    language's defaults), and every file of that language the exercise gives beside the
+    student's: a function exercise's driver, then any other module, in name order."""
+    language = compiled.get((metadata or {}).get("language")) or compiled.C
+    suffix = language.suffix
     try:
-        flags = course_flags(exercise_dir) or list(DEFAULT_FLAGS)
+        flags = course_flags(exercise_dir, language) or list(language.default_flags)
     except ValueError:  # malformed flags: the tests say so; the question keeps the defaults
-        flags = list(DEFAULT_FLAGS)
+        flags = list(language.default_flags)
     # The folder says which files there are: a program of several files links only when
-    # each .c is named (headers are found through #include, never compiled on their own).
-    given = sorted(path.name for path in exercise_dir.glob("*.c") if path.name != "student.c")
-    # driver.c, which has main, comes right after student.c; a function exercise names it
-    # even where the folder does not hold it yet.
-    function = (metadata or {}).get("interface") == "function" or "driver.c" in given
-    files = ["student.c", *(["driver.c"] if function else []),
-             *(name for name in given if name != "driver.c")]
-    return f"cc {' '.join(flags)} {' '.join(files)} -o program && ./program"
+    # each source file is named (headers are found through #include, never compiled on
+    # their own).
+    student, driver = f"student{suffix}", f"driver{suffix}"
+    given = sorted(path.name for path in exercise_dir.glob(f"*{suffix}")
+                   if path.name != student)
+    # The driver, which has main, comes right after the student's file; a function exercise
+    # names it even where the folder does not hold it yet.
+    function = (metadata or {}).get("interface") == "function" or driver in given
+    files = [student, *([driver] if function else []),
+             *(name for name in given if name != driver)]
+    return f"{language.compiler} {' '.join(flags)} {' '.join(files)} -o program && ./program"
 
 
 def write_question(student_source: str, exercise_dir: Path,
@@ -516,7 +528,7 @@ def write_question(student_source: str, exercise_dir: Path,
     `location`: where the exercise lives for good, for the "How to run" block (none
     while it is still a draft, whose folder is temporary). `metadata` (metadata.json) and
     `mode` (the batch's) fill the Markdown layout's line under the title; its language says
-    where the question is (a C exercise's in student.c's opening comment)."""
+    where the question is (a C or C++ exercise's in its student file's opening comment)."""
     language = (metadata or {}).get("language", "python")
     doc = question_source(student_source, language)
     if not doc:
@@ -525,7 +537,7 @@ def write_question(student_source: str, exercise_dir: Path,
     # the question, "How to run" says so instead of printing one that fails.
     needs = takes_arguments(student_source, metadata)
     if is_markdown(doc):
-        default = c_run_command(exercise_dir, metadata) if language == "c" else None
+        default = c_run_command(exercise_dir, metadata) if compiled.get(language) else None
         text = markdown_question(doc, metadata, mode, location, language, default, needs)
     else:
         text = question_markdown(student_source)
@@ -552,7 +564,8 @@ def main(argv: list[str]) -> int:
         metadata = json.loads(meta.read_text(encoding="utf-8")) if meta.is_file() else None
         # student.py holds the question in every batch (week 1-3 skeletons are code only);
         # the skeleton is the fallback when the owner's half-edited student.py does not parse.
-        suffix = ".c" if (metadata or {}).get("language") == "c" else ".py"
+        found = compiled.get((metadata or {}).get("language"))
+        suffix = found.suffix if found else ".py"
         sources = [exercise / f"student{suffix}", solution / f"skeleton{suffix}"]
         written = any(path.is_file() and write_question(path.read_text(encoding="utf-8"),
                                                          exercise, exercise, metadata, mode)

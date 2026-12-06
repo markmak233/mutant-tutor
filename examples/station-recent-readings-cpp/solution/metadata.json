@@ -1,0 +1,16 @@
+{
+  "id": "station-recent-readings-cpp",
+  "title": "The most recent readings",
+  "topic": "cpp/a-class-that-owns-memory",
+  "type": "implementation",
+  "difficulty": "medium",
+  "language": "cpp",
+  "framework": "cpp",
+  "interface": "function",
+  "entry_point": ["add", "at", "average"],
+  "constraints": {
+    "forbidden_calls": ["malloc", "calloc", "realloc", "free"],
+    "required_definitions": ["add", "size", "at", "average"]
+  },
+  "source": "synthetic"
+}

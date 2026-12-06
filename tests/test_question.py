@@ -174,13 +174,16 @@ def test_a_run_sections_commands_stay_as_written_in_the_markdown_layout(tmp_path
 
 
 def test_the_examples_how_to_run_is_what_the_code_writes_now(tmp_path):
-    """The repository's seven examples keep their committed "How to run", line for line."""
+    """The repository's nine examples keep their committed "How to run", line for line."""
+    from tutor import compiled
+
     examples = Path(__file__).resolve().parents[1] / "examples"
     checked = 0
     for exercise in sorted(examples.glob("station-*/exercise")):
         metadata = json.loads((exercise.parent / "solution" / "metadata.json").read_text(
             encoding="utf-8"))
-        suffix = ".c" if metadata.get("language") == "c" else ".py"
+        found = compiled.get(metadata.get("language"))
+        suffix = found.suffix if found else ".py"
         out = tmp_path / exercise.parent.name
         out.mkdir()
         assert write_question((exercise / f"student{suffix}").read_text(encoding="utf-8"),
@@ -189,7 +192,7 @@ def test_the_examples_how_to_run_is_what_the_code_writes_now(tmp_path):
         committed = (exercise / "question.md").read_text(encoding="utf-8")
         assert written == committed.split("## How to run")[1], exercise.parent.name
         checked += 1
-    assert checked == 7
+    assert checked == 9
 
 
 def test_a_draft_question_has_no_how_to_run(tmp_path):
@@ -273,12 +276,15 @@ def test_a_markdown_draft_has_no_how_to_run_and_works_without_metadata():
 
 
 def test_the_examples_question_md_matches_their_student_py():
-    """question.md is rendered from student.py: a change to one without the other fails."""
+    """question.md is rendered from student.py (student.c, student.cpp): a change to one
+    without the other fails."""
+    from tutor.languages import student_path
+
     root = Path(__file__).resolve().parents[1] / "examples"
     for example in sorted(p for p in root.iterdir() if (p / "exercise").is_dir()):
         exercise = example / "exercise"
         metadata = json.loads((example / "solution" / "metadata.json").read_text(encoding="utf-8"))
-        student = exercise / ("student.c" if metadata.get("language") == "c" else "student.py")
+        student = student_path(exercise)  # the one student file the folder holds
         rendered = exercise / "question.md"
         before = rendered.read_text(encoding="utf-8")
         write_question(student.read_text(encoding="utf-8"), exercise,
@@ -345,6 +351,33 @@ def test_a_c_exercise_of_several_files_names_each_c_file_to_compile(tmp_path):
 
     assert c_run_command(tmp_path, {"interface": "function"}) == (
         "cc -std=c11 -Wall student.c driver.c format.c units.c -o program && ./program")
+
+
+def test_a_cpp_questions_run_line_uses_cpps_compiler_files_and_flags(tmp_path):
+    """The metadata's language picks the compiler, the files' suffix and the table of flags:
+    a C++ exercise is compiled by c++ from its .cpp files, and C's flags are not its own."""
+    from tutor.question import c_run_command, write_question
+
+    (tmp_path / "workspace.toml").write_text(
+        'course = "x"\n[languages.c]\nflags = ["-std=c99"]\n', encoding="utf-8")
+    exercise = tmp_path / "batches" / "b" / "exercises" / "trip"
+    exercise.mkdir(parents=True)
+    for name in ("student.cpp", "driver.cpp", "units.cpp", "student.h", "legacy.c"):
+        (exercise / name).write_text("", encoding="utf-8")
+    cpp = {"language": "cpp", "interface": "function"}
+
+    assert c_run_command(exercise, cpp) == (
+        "c++ -std=c++17 -Wall student.cpp driver.cpp units.cpp -o program && ./program")
+    (tmp_path / "workspace.toml").write_text(
+        'course = "x"\n[languages.cpp]\nflags = ["-Wall", "-std=c++20"]\n', encoding="utf-8")
+    assert c_run_command(exercise, {"language": "cpp", "interface": "file"}).startswith(
+        "c++ -Wall -std=c++20 student.cpp driver.cpp ")  # the folder holds a driver
+
+    # The question is the opening comment, as in C; with no "## Run" the line above is used.
+    source = "/*\n# Trip\n\n## Task\n\nAdd the trips.\n*/\nint main() { return 0; }\n"
+    assert write_question(source, exercise, location=exercise, metadata=cpp)
+    written = (exercise / "question.md").read_text(encoding="utf-8")
+    assert "# Trip" in written and "\nc++ -Wall -std=c++20 student.cpp driver.cpp " in written
 
 
 # --- tables padded for reading in an editor (owner, 2026-11-16) ---------------------------

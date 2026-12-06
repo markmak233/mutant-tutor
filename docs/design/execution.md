@@ -663,7 +663,7 @@ themselves, so a cheap layer comes first and a stronger one later.
     waits for a course. What no course decided is a default the course can change or that
     stays out: `-std=c++17 -Wall`; tests are pytest running the compiled program, as for
     C, with no GoogleTest; the standard library only, no third-party libraries. The
-    steps, as C's were: (1) validation, built except its examples and the image's g++:
+    steps, as C's were: (1) validation, built except the image's g++:
     a record per compiled language in `tutor.compiled` (suffix, compiler, default flags,
     `[requires]` name) that the validator reads through `ExerciseFiles.compiled` instead
     of comparing the language with "c"; `testkit_c.build` picks the compiler by the
@@ -682,7 +682,12 @@ themselves, so a cheap layer comes first and a stronger one later.
     allows more in `[safety] allow_headers`. `required_definitions` and `entry_point`
     name a member function by its own name. A course cannot declare `[languages.cpp]`
     until generation (3) exists: declared earlier, its exercises would be generated as
-    Python. (2) g++ in the image and C++ on the Environment page; (3) generation, with
+    Python. Two hand-written examples (`examples/station-*-cpp`: a whole program, and a
+    class's member functions with a given driver.cpp) pass every rule under clang and under
+    g++ 14; their question.md is written by the same code as C's, which takes the compiler,
+    the files' suffix and the flags from the language's record (`question.c_run_command`),
+    brought forward from (4) because an example's question.md is checked against that code.
+    (2) g++ in the image and C++ on the Environment page; (3) generation, with
     prompt parts of its own and a regression set over the synthetic lectures; (4) the
     learner's side: run commands, `tutor test`, hints (an uncaught exception), the judge,
     held-out solutions.

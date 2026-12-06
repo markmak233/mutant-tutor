@@ -127,6 +127,8 @@ smartCodingReview/                       # public repo (the `tutor/` above), cod
 │   ├── station-condition-share/         # MRJob on Hadoop: order inversion, --jobconf tau
 │   ├── station-above-average-c/         # C, a whole program: standard input -> output and exit status
 │   ├── station-drop-low-c/              # C, a function and a given driver.c: an array changed in place
+│   ├── station-rain-summary-cpp/        # C++, a whole program: a vector of structs, sorted output
+│   ├── station-recent-readings-cpp/     # C++, a class's member functions, a given driver.cpp and student.h
 │   ├── lectures/                        # synthetic lectures for demo courses, as HTML:
 │   │   ├── python-workshop/             #   five weeks of plain Python
 │   │   ├── c-workshop/                  #   three weeks of C
