@@ -492,15 +492,21 @@ def markdown_run_block(location: Path, commands: list[str] | None = None,
 def c_run_command(exercise_dir: Path, metadata: dict | None) -> str:
     """How a learner compiles and runs a C exercise by hand when its question gives no
     "## Run" section: the course's own flags ([languages.c] flags of the workspace.toml
-    above the folder, else testkit_c's defaults), and a function exercise's driver.c."""
+    above the folder, else testkit_c's defaults), and every C file the exercise gives beside
+    student.c: a function exercise's driver.c, then any other module, in name order."""
     try:
         flags = course_flags(exercise_dir) or list(DEFAULT_FLAGS)
     except ValueError:  # malformed flags: the tests say so; the question keeps the defaults
         flags = list(DEFAULT_FLAGS)
-    function = ((metadata or {}).get("interface") == "function"
-                or (exercise_dir / "driver.c").is_file())
-    files = "student.c driver.c" if function else "student.c"
-    return f"cc {' '.join(flags)} {files} -o program && ./program"
+    # The folder says which files there are: a program of several files links only when
+    # each .c is named (headers are found through #include, never compiled on their own).
+    given = sorted(path.name for path in exercise_dir.glob("*.c") if path.name != "student.c")
+    # driver.c, which has main, comes right after student.c; a function exercise names it
+    # even where the folder does not hold it yet.
+    function = (metadata or {}).get("interface") == "function" or "driver.c" in given
+    files = ["student.c", *(["driver.c"] if function else []),
+             *(name for name in given if name != "driver.c")]
+    return f"cc {' '.join(flags)} {' '.join(files)} -o program && ./program"
 
 
 def write_question(student_source: str, exercise_dir: Path,

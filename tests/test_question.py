@@ -331,6 +331,22 @@ def test_a_c_questions_run_line_uses_the_courses_flags_and_the_driver(tmp_path):
     assert c_run_command(tmp_path.parent, None).startswith("cc -std=c11 -Wall student.c ")
 
 
+def test_a_c_exercise_of_several_files_names_each_c_file_to_compile(tmp_path):
+    """A given module beside driver.c must be on the command, or the program does not link;
+    a header never is. student.c first, driver.c next, the rest in name order."""
+    from tutor.question import c_run_command
+
+    for name in ("student.c", "driver.c", "units.c", "format.c", "units.h", "student.h",
+                 "test_student.py"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+    # A folder inside the exercise (sample data) is not searched.
+    (tmp_path / "sample").mkdir()
+    (tmp_path / "sample" / "old.c").write_text("", encoding="utf-8")
+
+    assert c_run_command(tmp_path, {"interface": "function"}) == (
+        "cc -std=c11 -Wall student.c driver.c format.c units.c -o program && ./program")
+
+
 # --- tables padded for reading in an editor (owner, 2026-11-16) ---------------------------
 
 

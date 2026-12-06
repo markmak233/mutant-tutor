@@ -608,7 +608,9 @@ themselves, so a cheap layer comes first and a stronger one later.
       item graph and made-up records; no real run of the set has been made, so there is no
       baseline yet.
     - With no "## Run" section, a C question's "How to run" compiles with the course's own
-      flags, and a function exercise's driver.c (`question.c_run_command`).
+      flags, and every C file the exercise's folder gives beside student.c: a function
+      exercise's driver.c, then any other module in name order (`question.c_run_command`;
+      2026-12-06, before a draft could give such a module, so that the command links).
     - VS Code: ticking C on the Environment page also writes `.vscode/c_cpp_properties.json`
       with the flags' C standard (`-std=c99` -> cStandard c99) and the flags, so completion
       and red underlines follow the course and not the compiler's default (owner's
