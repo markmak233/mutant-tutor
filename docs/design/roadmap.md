@@ -418,9 +418,10 @@ The phases in order, the backlog and what is deferred. Part of the design record
    Later, each when its trigger comes: a JDK instead of a JRE in the image (a course that
    compiles Java in it); a separate execution backend (a third runner such as Podman; until
    then the host or container switch in `execution.py` is enough); VS Code Dev Containers on
-   the course's image (debugging inside it); for C, a fixed regression set of plan items rerun
-   when its prompts change, and held-out solutions written by a model (after a second C batch
-   and the owner's own C solving).
+   the course's image (debugging inside it). For C, the two items once kept for after a
+   second C batch were taken earlier (owner, 2026-12-05/06; execution.md, "C"):
+   held-out solutions written by a model, and a fixed regression set of plan items
+   generated again when its prompts change (its baseline run is still to be made).
 
 ## Backlog (decided, not scheduled)
 

@@ -114,7 +114,8 @@ smartCodingReview/                       # public repo (the `tutor/` above), cod
 │   ├── gui/                             # P7 the local web GUI: app.py the request checks, routes/ one module per
 │   │                                    #   page area, the other modules what each page reads and writes
 │   ├── retrieval/                       # P4 the page corpus, labels, scores and each route
-│   └── eval/                            # P5 a report from the pipeline's own records, no model calls
+│   └── eval/                            # P5 a report from the pipeline's own records, and two
+│                                        #   generation runs side by side; no model calls
 ├── examples/                            # P1 synthetic only, same shape as a real exercise
 │   ├── station-longest-rise/            # plain Python, no framework: running state per key
 │   ├── station-average-rdd/             # function-level: per-key average in PySpark RDD

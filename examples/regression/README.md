@@ -23,6 +23,15 @@ python -m tutor.graph items examples/regression/c-workshop.json --batch c-v1
 Each item goes through the pipeline of a batch's item (generate, oracle, validate, repair),
 with no plan and no approval; its result is a line in the batch's `generation.jsonl`. An
 item that stops on an error does not stop the others, and the same command again goes on
-with the items that have no result yet. A new run takes a new `--batch` label. With
+with the items that have no result yet. A new run takes a new `--batch` label.
+
+Two runs are then read side by side, from the course's folder:
+
+```bash
+python -m tutor.eval compare batches/<date>_p3-c-v1 batches/<date>_p3-c-v2
+```
+
+One row per item: its outcome, repair rounds, the check its first draft failed, and
+tokens, with a note when the two runs used different models or settings. With
 one run per item, nine results show a direction, not a rate: read which rule each first
 draft failed, not only the count.

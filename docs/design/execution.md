@@ -585,6 +585,28 @@ themselves, so a cheap layer comes first and a stronger one later.
       for an exercise the owner has rated. `--calibrate` with planted defects still reads
       a variant's `reference.py` only. Checked so far with a stand-in model; the first
       real run on a C batch is the owner's click.
+    - A regression set (owner, 2026-12-06; the roadmap kept it for after a second C
+      batch, and the owner took it earlier, with the judge and the held-out check, so that
+      the next change to C's prompts has something to be measured on). C's prompts are not
+      calibrated and no test pins them, so a change to them was checked only by the next
+      batch, on other items. `examples/regression/c-workshop.json` is nine plan items over
+      the synthetic C lectures (public, no course's material): six from the demo course's
+      approved plan and three written for the set, where the first real batch's first
+      drafts failed (a `printf` format and a computed fraction, what a read returns at the
+      end of the input) and one debugging exercise, so more than one exercise type is
+      run. `python -m tutor.graph items SET.json --batch LABEL` sends each item through
+      the item graph with no plan and no approval, one after another; an item that stops
+      on an error is logged and the others run on, and the same command again generates
+      only the items with no saved or discarded result (an error is not a result).
+      `python -m tutor.eval compare BATCH_A BATCH_B` prints the two runs side by side
+      from their `generation.jsonl`, each item's last line: outcome, repair rounds, the
+      name of the check the first draft failed (never its text) and tokens, with a note
+      when the runs differ in model or settings. Not a gate: one run per item is one
+      sample, so the table says which items changed and where to read the drafts, and no
+      threshold is set. A run is paid and is the owner's to start, on a course made for it
+      from the workshop's lectures, never on the demo course. Checked with a stand-in
+      item graph and made-up records; no real run of the set has been made, so there is no
+      baseline yet.
     - With no "## Run" section, a C question's "How to run" compiles with the course's own
       flags, and a function exercise's driver.c (`question.c_run_command`).
     - VS Code: ticking C on the Environment page also writes `.vscode/c_cpp_properties.json`

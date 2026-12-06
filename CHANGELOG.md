@@ -7,6 +7,8 @@
   change, so two versions are compared on the same work. A test reads the set as the
   pipeline reads a plan. `python -m tutor.graph items SET.json --batch LABEL` generates
   every item of a set, with no plan; run again, it goes on with the items left.
+  `python -m tutor.eval compare BATCH_A BATCH_B` prints two runs side by side: each
+  item's outcome, repair rounds, the check its first draft failed, and tokens.
 - **Held-out solutions for C exercises.** "Write held-out solutions" on a C course's batch
   now has a model write a correct solution, the slides' way and typical mistakes as C
   files, and the held-out check runs them in the course's container after the same static
