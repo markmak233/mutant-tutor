@@ -1,0 +1,19 @@
+# Regression sets
+
+A regression set is a fixed list of plan items: the same items are generated again when a
+language's prompts change, so that two versions of a prompt are compared on the same work
+(`docs/design/execution.md`, "C"). The items cite the synthetic lectures in
+[`../lectures/`](../lectures/), so a set holds no course's material and anyone can run it.
+
+| File | Lectures | Items |
+|---|---|---|
+| `c-workshop.json` | `../lectures/c-workshop` | 9: three whole programs and six function exercises, one of them a debugging exercise, over the three weeks |
+
+Each item has the fields of a plan's item (`id`, `knowledge_point`, `lecture`, `slides`,
+`type`, `interface`, `framework`, `notes`, `reason`); `tests/test_regression_set.py` reads
+the file as the pipeline reads a plan and checks that every cited section exists.
+
+A run calls real models, so it is started by hand, on a course made for it from the
+workshop's lectures (`../lectures/README.md`, "Using them"), never on a course in use. With
+one run per item, nine results show a direction, not a rate: read which rule each first
+draft failed, not only the count.

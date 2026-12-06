@@ -125,9 +125,11 @@ smartCodingReview/                       # public repo (the `tutor/` above), cod
 │   ├── station-condition-share/         # MRJob on Hadoop: order inversion, --jobconf tau
 │   ├── station-above-average-c/         # C, a whole program: standard input -> output and exit status
 │   ├── station-drop-low-c/              # C, a function and a given driver.c: an array changed in place
-│   └── lectures/                        # synthetic lectures for demo courses, as HTML:
-│       ├── python-workshop/             #   five weeks of plain Python
-│       └── c-workshop/                  #   three weeks of C
+│   ├── lectures/                        # synthetic lectures for demo courses, as HTML:
+│   │   ├── python-workshop/             #   five weeks of plain Python
+│   │   └── c-workshop/                  #   three weeks of C
+│   └── regression/                      # fixed plan items over those lectures, generated again
+│                                        #   when a language's prompts change (c-workshop.json)
 └── tests/
     ├── test_env.py                      # P1, runs envcheck for the current workspace
     └── test_validation.py               # P1, runs the validator on examples/

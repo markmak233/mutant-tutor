@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A regression set for C.** `examples/regression/c-workshop.json` holds nine plan items
+  over the synthetic C lectures: the same items are generated again when C's prompts
+  change, so two versions are compared on the same work. A test reads the set as the
+  pipeline reads a plan. Nothing runs it yet.
 - **Held-out solutions for C exercises.** "Write held-out solutions" on a C course's batch
   now has a model write a correct solution, the slides' way and typical mistakes as C
   files, and the held-out check runs them in the course's container after the same static
