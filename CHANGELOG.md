@@ -2,11 +2,19 @@
 
 ## Unreleased
 
+- **C++ exercises: validation and generation, not yet open to a course.** An exercise
+  whose metadata says `"language": "cpp"` is validated like a C one: pytest tests build it
+  with `tutor.testkit_c` (g++ in the test image, from `[requires] gxx`), the sanitizers are
+  on, and a static check reads the C++ sources. Two hand-written examples
+  (`examples/station-*-cpp`) and a regression set of ten plan items
+  (`examples/regression/cpp-workshop.json`) come with it, and the generation pipeline has
+  C++ models and prompts, tested with a stand-in model. A course cannot declare
+  `[languages.cpp]` yet, so nothing is generated for one; no real model has read the C++
+  prompts.
 - **Synthetic C++ lectures.** `examples/lectures/cpp-workshop` holds three weeks of C++
   (streams and strings, vectors and algorithms, classes and memory), written for the
   repository; a test compiles and runs every program in them against the output shown.
-  C++ exercises are not supported yet: these lectures are what that work is designed
-  against.
+  These lectures are what the C++ work is designed against.
 - **C exercises on a program of several files.** A function exercise may now give the
   student more C files than the driver and its header: a module with its header, for
   lectures on headers, modules, `static` and `extern`. The student still writes

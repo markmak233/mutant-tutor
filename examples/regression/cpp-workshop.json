@@ -1,0 +1,112 @@
+[
+ {
+  "id": "count-total-largest",
+  "knowledge_point": "Reading numbers with std::cin >> until the input ends",
+  "lecture": "week1",
+  "slides": "1.2-1.2",
+  "type": "implementation",
+  "interface": "file",
+  "framework": "cpp",
+  "notes": "A whole program reads whole numbers from standard input until the input ends and prints how many there were, their total and the largest. Check: the loop's condition is the read itself; numbers separated by spaces and by line breaks; one number; all negative numbers (a largest that starts at 0 is wrong); empty input prints the stated line for no numbers; exit status 0.",
+  "reason": "Section 1.2 is the first loop a C++ student writes, and starting the largest at 0 is its classic mistake."
+ },
+ {
+  "id": "longest-word-per-line",
+  "knowledge_point": "Reading lines with std::getline and their words with std::istringstream",
+  "lecture": "week1",
+  "slides": "1.3-1.4",
+  "type": "implementation",
+  "interface": "file",
+  "framework": "cpp",
+  "notes": "A whole program reads lines from standard input and prints, for each line, its number of words and its longest word. Check: several spaces between words; a line with one word; an empty line (0 words, and what the question says is printed for it); two words of the same length (the first wins: > not >=); a last line with no line break after it.",
+  "reason": "Sections 1.3-1.4 join strings with the two ways of reading text, and the tie between equal lengths needs a stated rule."
+ },
+ {
+  "id": "clamp-and-count",
+  "knowledge_point": "Passing by reference to change a caller's variable, and by const reference to read a string",
+  "lecture": "week1",
+  "slides": "1.5-1.6",
+  "type": "implementation",
+  "interface": "function",
+  "framework": "cpp",
+  "notes": "Two functions called by a given driver: one puts two int variables in ascending order through references and returns whether it swapped them; one counts how often a character occurs in a string passed by const reference. Check: values already in order; equal values (no swap); a character that does not occur; an empty string; upper and lower case are different characters. The mutant that takes its parameters by value changes nothing the caller sees.",
+  "reason": "Sections 1.5-1.6: the difference between a copy and a reference shows only when the caller looks at its variable afterwards."
+ },
+ {
+  "id": "price-table",
+  "knowledge_point": "Formatting output with std::setw, std::fixed and std::setprecision",
+  "lecture": "week1",
+  "slides": "1.7-1.7",
+  "type": "implementation",
+  "interface": "file",
+  "framework": "cpp",
+  "notes": "A whole program reads pairs of an item's name and a price and prints a table: the name left-aligned in a column of a stated width, the price right-aligned with two decimals, then a total line. Check: a price whose third decimal rounds up and one that rounds down; a whole-number price printed with .00; a name as long as the column; one item; empty input prints only the total line with 0.00.",
+  "reason": "Section 1.7: column widths and fixed decimals are exact-output rules that a test can hold a program to."
+ },
+ {
+  "id": "gaps-between-climbs",
+  "knowledge_point": "Building and returning a std::vector, and why size() - 1 is unsafe on an empty vector",
+  "lecture": "week2",
+  "slides": "2.1-2.3",
+  "type": "implementation",
+  "interface": "function",
+  "framework": "cpp",
+  "notes": "A function called by a given driver takes a vector of ints by const reference and returns the vector of differences between neighbours (each element minus the one before it). Check: an empty vector and a vector of one element both give an empty vector (a loop bound of size() - 1 on an unsigned size runs past the end, which the sanitizer stops); two elements; negative differences; many elements.",
+  "reason": "Sections 2.1-2.3 teach vectors as parameters and results; the unsigned size is where students' loops go wrong first."
+ },
+ {
+  "id": "rank-trails",
+  "knowledge_point": "Sorting a vector of structs with a rule that breaks ties",
+  "lecture": "week2",
+  "slides": "2.5-2.6",
+  "type": "implementation",
+  "interface": "function",
+  "framework": "cpp",
+  "notes": "A struct with a name and two numbers is declared in the given header; a function called by a given driver sorts a vector of them in place: by the first number descending, ties by the second ascending, then by name. Check: ties at each level; a vector already in order and one in reverse; one element; an empty vector; elements equal in everything. The rule must return false for equal elements (a rule with <= breaks std::sort).",
+  "reason": "Sections 2.5-2.6: without a full tie-break the order of equal elements differs between machines, so the question must give one and the tests must use it."
+ },
+ {
+  "id": "average-above-fix",
+  "knowledge_point": "Common mistakes with vectors: an unsigned size, one round too many, changing a copy",
+  "lecture": "week2",
+  "slides": "2.8-2.8",
+  "type": "debugging",
+  "interface": "function",
+  "framework": "cpp",
+  "notes": "A given function is wrong in one way taken from the slide's list: it should return the average of the elements above a limit, and 0.0 when there is none. The student fixes it. Check: no element above the limit (a division by zero, or 0/0, must not happen); an empty vector; all elements above; an average with a fractional part; an element equal to the limit is not above it. The buggy program is the reference with only the bug changed.",
+  "reason": "Section 2.8 lists the mistakes; a debugging exercise makes the student find one in code that otherwise works."
+ },
+ {
+  "id": "water-tank",
+  "knowledge_point": "A class with private data, a constructor with an initialiser list, const member functions and an exception for a bad value",
+  "lecture": "week3",
+  "slides": "3.1-3.3",
+  "type": "implementation",
+  "interface": "function",
+  "framework": "cpp",
+  "notes": "The class is declared in the given header: a tank made with a capacity, a member function that adds an amount and returns how much did not fit, one that takes an amount out and returns how much was really taken, and const member functions for the level and whether it is full. A negative amount throws std::invalid_argument, which the given driver catches and prints as a fixed line. The student writes the constructor and the member functions. Check: filling exactly to the capacity; over it; taking more than there is; an amount of 0; a negative amount leaves the level unchanged; several operations in a row.",
+  "reason": "Sections 3.1-3.3: a class keeps its own rule (the level never leaves 0..capacity) in one place, and an exception is how it refuses a value."
+ },
+ {
+  "id": "int-stack",
+  "knowledge_point": "A class that owns an array made with new[]: constructor, destructor, no copies",
+  "lecture": "week3",
+  "slides": "3.4-3.6",
+  "type": "implementation",
+  "interface": "function",
+  "framework": "cpp",
+  "notes": "The class is declared in the given header, with its copy constructor and assignment deleted: a stack of ints with a capacity fixed when it is made. push returns false when the stack is full; pop gives the top value through a reference parameter and returns false when the stack is empty; size is const. The student writes the constructor (new[]), the destructor (delete[]) and the member functions. Check: push up to the capacity and once more (a write one past the array is stopped by the sanitizer); pop in reverse order; pop when empty leaves the variable unchanged; push after pop; a capacity of 1; one test runs with leaks=True, so a missing delete[] fails where leaks are checked.",
+  "reason": "Sections 3.4-3.6: owning memory is the part of C++ where the sanitizers and the leak check show mistakes that the output does not."
+ },
+ {
+  "id": "points-board",
+  "knowledge_point": "A small program: a class that keeps one rule, a sorted report, and an error path with an exit status",
+  "lecture": "week3",
+  "slides": "3.8-3.8",
+  "type": "implementation",
+  "interface": "file",
+  "framework": "cpp",
+  "notes": "A whole program reads a threshold, then lines of a player's name and points; a name seen again adds to that player's points. It prints the players whose total is at or above the threshold, by total descending, ties by name. Points that are not positive are an error: nothing on standard output, a stated message on standard error, exit status 1. Check: a player exactly at the threshold; nobody at or above it (nothing printed, status 0); two players with the same total; a name seen three times; the error on the last line (nothing printed before it); empty input after the threshold.",
+  "reason": "Section 3.8 puts the three weeks together, and its error path is what tests of output alone would miss."
+ }
+]

@@ -8,10 +8,14 @@ language's prompts change, so that two versions of a prompt are compared on the 
 | File | Lectures | Items |
 |---|---|---|
 | `c-workshop.json` | `../lectures/c-workshop` | 9: three whole programs and six function exercises, one of them a debugging exercise, over the three weeks |
+| `cpp-workshop.json` | `../lectures/cpp-workshop` | 10: four whole programs and six function exercises, two of them on a class's member functions and one a debugging exercise, over the three weeks |
 
 Each item has the fields of a plan's item (`id`, `knowledge_point`, `lecture`, `slides`,
 `type`, `interface`, `framework`, `notes`, `reason`); `tests/test_regression_set.py` reads
 the file as the pipeline reads a plan and checks that every cited section exists.
+
+The C++ set cannot be run yet: a course cannot declare C++ until the Environment page can
+add it (`docs/design/execution.md`, "Languages in the plan"). Its test already checks it.
 
 A run calls real models, so it is started by hand, on a course made for it from the
 workshop's lectures (`../lectures/README.md`, "Using them"), never on a course in use:
