@@ -29,6 +29,13 @@ class DraftError(Exception):
 
 # Files of the exercise folder that data_files must not replace.
 OWN_FILES = {"student.py", "test_student.py", "hints.md", "question.md"}
+# A C draft's given_files: a plain file name ending in .c or .h (it becomes a file of the
+# exercise folder and a word on a compiler's command line), and none of the names a C
+# exercise's own fields are written to. reference.c and skeleton.c live in solutions/, but
+# a given file of that name beside student.c would read as the answer. Lower case only: on
+# macOS and Windows "Student.c" and "student.c" are one file.
+GIVEN_NAME = re.compile(r"[a-z0-9_]+\.[ch]")
+C_OWN_FILES = {"student.c", "student.h", "driver.c", "reference.c", "skeleton.c"}
 
 
 # --- validate ---------------------------------------------------------------------------
@@ -159,6 +166,11 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft, exercise_id: str, root: P
         # Given to the student as they are; the tests compile driver.c with student.c.
         files[exercise / "driver.c"] = draft.driver_c
         files[exercise / "student.h"] = draft.student_h
+        # A program of several files: the other modules and headers, given as they are too
+        # (their names were checked by _check_c_shape). Rule `safe` reads them like
+        # driver.c, as it reads every .c and .h of the exercise folder.
+        for name, content in draft.given_files.items():
+            files[exercise / name] = content
     question = question_markdown(student, metadata.model_dump(mode="json"), mode,
                                  "c" if c else "python")
     if question:  # the question again as Markdown, for reading in a previewer
@@ -198,6 +210,18 @@ def _check_c_shape(draft: CExerciseDraft) -> None:
                                                or draft.student_h.strip()):
         raise DraftError("a whole program (file interface) has its main in student_c: leave "
                          'driver_c and student_h ""')
+    if draft.metadata.interface == "file" and draft.given_files:
+        # One shape at a time: a whole program is student.c alone, which the tests, the
+        # question's run command and rule "main" all count on.
+        raise DraftError("a whole program (file interface) is student_c alone: leave "
+                         "given_files empty, or make it a function exercise")
+    for name, content in draft.given_files.items():
+        if not GIVEN_NAME.fullmatch(name) or name in C_OWN_FILES:
+            raise DraftError(f"given file {name!r}: give a plain .c or .h file name (lower-case "
+                             "letters, digits, _), with no folder, and not one of "
+                             + ", ".join(sorted(C_OWN_FILES)))
+        if not content.strip():
+            raise DraftError(f"given file {name!r} is empty")
 
 
 def escaped_docstring(code: str) -> bool:
@@ -231,10 +255,10 @@ def _data_path(name: str) -> PurePosixPath:
                          "folder, not a Python file or one of student.py / test_student.py "
                          "/ hints.md / question.md")
     if path.suffix in (".c", ".h"):
-        # C code goes in its own fields (student_c, driver_c, student_h), where the checks
-        # and the question see it, never in a data file.
+        # C code goes in its own fields (student_c, driver_c, student_h, given_files), where
+        # the checks and the question see it, never in a data file.
         raise DraftError(f"data file {name!r}: C code is not a data file; give it in "
-                         "student_c, driver_c or student_h")
+                         "student_c, driver_c, student_h or given_files")
     return path
 
 

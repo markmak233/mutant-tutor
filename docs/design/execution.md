@@ -297,8 +297,29 @@ themselves, so a cheap layer comes first and a stronger one later.
     (`interface: "function"`: student.c holds functions; a given driver.c and header in the
     exercise folder have the main, and the header lets the compiler check both sides agree).
     Not ctypes: a crash in the student's code would take pytest down with it, a failed test
-    would read as an error, and rules 2 and 3 would judge wrongly. Several files with a
-    Makefile: later.
+    would read as an error, and rules 2 and 3 would judge wrongly.
+    - Several files (owner, 2026-12-06; "later" until then, with the Makefile). Split in two
+      on the owner's word. First, built: a function exercise may give more C files than
+      driver.c and student.h. The draft's `given_files` (file name -> content, `.c` and
+      `.h` only) are written beside the driver, given as they are; the student still
+      writes student.c alone, so the reference, the skeleton, the mutants, attempts, hints
+      and the held-out check keep their one file. A name is lower-case letters, digits
+      and `_` with no folder (it becomes a word on a compiler's command line, and
+      "Report.c" is report.c on macOS and Windows), and none of student.c, student.h,
+      driver.c, reference.c, skeleton.c; an empty file, or any given file in a whole
+      program, is a format error. The validator's rules did not change: rule `safe`
+      already read every .c and .h of the exercise folder and let `#include "..."` name
+      the folder's own files, and the tests name each .c in `build(...)`. Metadata has no
+      new field: the folder says which files there are. A header as the student's file
+      (writing an include guard) is not built: the student's file would need a second
+      suffix in every module that reads it. Checked with a stand-in model: the example
+      with its printing moved into a given module goes to a saved exercise through the
+      real validator, on the host and in the container (`pytest -m docker`), and such a
+      module that calls `system` is refused. Second, not built, to be designed on its
+      own: an exercise whose file is the Makefile. Its recipes are shell commands, which a
+      learner's own run would execute on their machine, so it needs a static check of its
+      own, a way to run `make` in the tests, `make` in the image, and a student's file
+      that is not student.c.
   - `tutor.testkit_c`. `build(...)` compiles while pytest imports the test file, so a compile
     error is a collection error and the run an ERROR: a skeleton that does not compile fails
     rule 2 as an import error does, and such a mutant is "broken", not "killed".

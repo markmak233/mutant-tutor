@@ -59,6 +59,55 @@ def c_draft(**changes) -> dict:
     return data
 
 
+# A module the driver uses, given beside it: what makes the example a program of four files.
+REPORT_H = """\
+/* Printing the kept readings. Given with the exercise: do not change it. */
+#ifndef REPORT_H
+#define REPORT_H
+
+void print_readings(const int *readings, int n);
+
+#endif
+"""
+REPORT_C = """\
+#include <stdio.h>
+
+#include "report.h"
+
+/* The n readings on one line, a space between them. */
+void print_readings(const int *readings, int n)
+{
+    for (int i = 0; i < n; i++) {
+        if (i > 0)
+            putchar(' ');
+        printf("%d", readings[i]);
+    }
+    putchar('\\n');
+}
+"""
+
+
+def several_files_draft(**changes) -> dict:
+    """The example with the driver's printing moved into a given module: report.c and
+    report.h in given_files, driver.c calling it, both test files building all three, and
+    the question's run command naming them."""
+    driver = _read("exercise", "driver.c")
+    loop = driver[driver.index("    for (int i = 0; i < kept; i++) {"):
+                  driver.index("    free(readings);\n    return 0;")]
+    driver = driver.replace(loop, "    print_readings(readings, kept);\n").replace(
+        '#include "student.h"', '#include "report.h"\n#include "student.h"')
+    old, new = 'build("student.c", "driver.c")', 'build("student.c", "driver.c", "report.c")'
+    # The question's own "## Run" command names the module too, as its author would write it.
+    student = _read("exercise", "student.c").replace("student.c driver.c -o drop",
+                                                     "student.c driver.c report.c -o drop")
+    data = c_draft(driver_c=driver, given_files={"report.h": REPORT_H, "report.c": REPORT_C},
+                   student_c=student,
+                   test_student_py=_read("exercise", "test_student.py").replace(old, new),
+                   test_oracle_py=_read("solution", "test_oracle.py").replace(old, new))
+    data.update(changes)
+    return data
+
+
 class FakeModel:
     """Answers each call with the next reply; remembers what it was asked."""
 
@@ -168,6 +217,46 @@ def test_a_c_draft_is_written_as_c_files_with_the_given_driver(tmp_path):
     assert metadata["language"] == "c" and "standalone" not in metadata
 
 
+def test_given_files_are_written_beside_the_driver(tmp_path):
+    draft = CExerciseDraft.model_validate(several_files_draft())
+    exercise, solution, _ = write_draft(draft, "drop-low", tmp_path / "r", "learn", "L1.pdf")
+    assert {p.name for p in exercise.iterdir()} == {
+        "student.c", "student.h", "driver.c", "report.c", "report.h", "test_student.py",
+        "hints.md", "question.md"}
+    assert (exercise / "report.c").read_text(encoding="utf-8") == REPORT_C
+    # The student's file is still the one file the solution folder has versions of.
+    assert sorted(p.name for p in solution.glob("*.c")) == ["reference.c", "skeleton.c"]
+
+
+@pytest.mark.parametrize(("name", "says"), [
+    ("student.c", "not one of"),          # would replace the student's file
+    ("driver.c", "not one of"),
+    ("reference.c", "not one of"),        # would read as the answer, beside student.c
+    ("lib/report.c", "plain .c or .h"),   # no folders
+    ("../report.c", "plain .c or .h"),
+    ("Report.c", "plain .c or .h"),       # one file with report.c on macOS and Windows
+    ("report.py", "plain .c or .h"),      # Python would be imported by the tests
+    ("Makefile", "plain .c or .h"),
+])
+def test_a_given_file_needs_a_plain_c_file_name_of_its_own(tmp_path, name, says):
+    with pytest.raises(DraftError, match=re.escape(says)):
+        write_draft(CExerciseDraft.model_validate(c_draft(given_files={name: "int x;\n"})),
+                    "drop-low", tmp_path)
+
+
+def test_an_empty_given_file_is_a_format_error(tmp_path):
+    with pytest.raises(DraftError, match="given file 'report.h' is empty"):
+        write_draft(CExerciseDraft.model_validate(c_draft(given_files={"report.h": " \n"})),
+                    "drop-low", tmp_path)
+
+
+def test_a_whole_program_gives_no_other_files(tmp_path):
+    data = c_draft(driver_c="", student_h="", given_files={"report.c": REPORT_C})
+    data["metadata"] = {**data["metadata"], "interface": "file", "entry_point": ["main"]}
+    with pytest.raises(DraftError, match="leave given_files empty"):
+        write_draft(CExerciseDraft.model_validate(data), "drop-low", tmp_path)
+
+
 @pytest.mark.parametrize(("changes", "says"), [
     ({"driver_c": ""}, "a function exercise needs driver_c"),
     ({"student_c": "#include \"student.h\"\nint drop_below(int *r, int n, int l) { return 0; }"},
@@ -256,3 +345,42 @@ def test_a_c_item_goes_from_the_models_reply_to_a_saved_exercise(workspace, monk
     assert (saved / "driver.c").is_file() and (saved / "student.c").is_file()
     question = (saved / "question.md").read_text(encoding="utf-8")
     assert "## How to run" in question and "student.c driver.c" in question
+
+
+@needs_cc
+def test_a_c_item_of_several_files_is_validated_and_saved(workspace, monkeypatch):
+    """A draft with a given module goes through the real validator on this machine's
+    compiler (rule `safe`'s container check patched): the module is compiled with the
+    reference, the skeleton and each mutant, and saved beside the driver."""
+    pytest.importorskip("langgraph")
+    from tutor.graph.build import build_item
+
+    monkeypatch.setattr(checks, "image_for", lambda sources: "tutor-run-test:pretend")
+    d = c_deps(workspace, FakeModel(json.dumps(several_files_draft())))
+
+    final = build_item(d).invoke({"item": ITEM})
+
+    assert final["outcome"] == "saved", final.get("failure")
+    saved = d.batch_dir / "exercises" / "drop-low"
+    assert (saved / "report.c").is_file() and (saved / "report.h").is_file()
+    # The question's command is shown as its author wrote it, with the module.
+    assert "student.c driver.c report.c -o drop" in (saved / "question.md").read_text(
+        encoding="utf-8")
+
+
+@needs_cc
+def test_a_given_file_is_under_rule_safe_like_the_driver(workspace, monkeypatch):
+    """A given module that calls system() is refused before anything runs it."""
+    pytest.importorskip("langgraph")
+    from tutor.graph.build import build_item
+
+    monkeypatch.setattr(checks, "image_for", lambda sources: "tutor-run-test:pretend")
+    unsafe = REPORT_C.replace("    putchar('\\n');", "    putchar('\\n');\n    system(\"id\");")
+    assert unsafe != REPORT_C
+    draft = several_files_draft(given_files={"report.h": REPORT_H, "report.c": unsafe})
+    d = c_deps(workspace, FakeModel(json.dumps(draft)), max_rounds=0)
+
+    final = build_item(d).invoke({"item": ITEM})
+
+    assert final["outcome"] == "discarded"
+    assert "report.c" in final["failure"] and "system" in final["failure"]

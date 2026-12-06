@@ -141,6 +141,35 @@ def test_a_generated_c_item_is_validated_in_the_container_and_saved(course):
     assert containers_left() == ""
 
 
+def test_a_c_item_of_several_files_is_validated_in_the_container(course):
+    """A draft that gives a module beside the driver (given_files): gcc in the course's
+    container compiles the module with the reference, the skeleton and every mutant, and
+    the exercise is saved with it."""
+    pytest.importorskip("langgraph")
+    import json
+
+    from test_graph_c import ITEM, FakeModel, several_files_draft
+
+    from tutor.graph.build import build_item
+    from tutor.graph.nodes import Deps
+    from tutor.llm import LLMConfig
+    from tutor.materials import cache
+
+    entries = [cache.Entry(n, f"1.{n}", "text", f"h{n}", f"page {n}") for n in range(1, 7)]
+    cache.save(cache.cache_path(course, course / "lectures" / "L1.pdf"),
+               cache.render("L1.pdf", entries))
+    d = Deps(workspace=course, batch_dir=course / "batches" / "2026-12-06_p3-files",
+             config=LLMConfig("m", "glm", "http://x/v1", "m"),
+             chat=FakeModel(json.dumps(several_files_draft())), language="c")
+
+    final = build_item(d).invoke({"item": ITEM})
+
+    assert final["outcome"] == "saved", final.get("failure")
+    saved = d.batch_dir / "exercises" / "drop-low"
+    assert (saved / "report.c").is_file() and (saved / "report.h").is_file()
+    assert containers_left() == ""
+
+
 def test_the_hint_command_reads_gccs_output_in_the_container(course):
     """The hint command runs where the course's tests run: gcc's words (curly quotes,
     "implicit declaration") and its sanitizer reports give the same hints as clang's."""

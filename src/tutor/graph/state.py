@@ -111,6 +111,15 @@ class CExerciseDraft(_Strict):
     # student.c defines, and the main that reads a test and calls them. "" for a program.
     student_h: str = ""
     driver_c: str = ""
+    # Function interface only: more C files given to the student as they are, beside
+    # driver.c and student.h (a module student.c calls, with its header), for an exercise
+    # on a program of several files. The student still writes student.c alone. The
+    # description reaches the model in the draft's JSON Schema.
+    given_files: dict[str, str] = Field(default={}, description=(
+        "Function exercise only, usually empty: other .c and .h files given to the student "
+        "as they are, file name -> content (a module student.c uses, and its header). Plain "
+        "lower-case names, not student.c, student.h or driver.c. Every .c here is also named in "
+        "build(...)."))
     test_student_py: str
     hints_md: str
     data_files: dict[str, str] = {}  # path inside the exercise folder -> content
