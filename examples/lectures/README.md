@@ -34,8 +34,10 @@ workshop and upload its files on the GUI's Lectures page (or copy the folder out
 - `c-workshop` is a C course: declare `[languages.c]` in its `workspace.toml` (the GUI's
   Environment page proposes the flags the lectures compile with, `-Wall -std=c11`) and give
   it the container, since C is validated only in one.
-- `cpp-workshop` cannot be a course yet: C++ exercises are being built, and these lectures
-  are what that work is designed against (`docs/design/execution.md`, "Languages in the
-  plan"). They compile with `g++ -Wall -std=c++17`.
+- `cpp-workshop` is a C++ course: add C++ on the Environment page ("Add a language"),
+  which writes `[languages.cpp]` with the flags the lectures compile with
+  (`-std=c++17 -Wall`) and `gxx` in `[requires]`, and give it the container, as for C.
+  C++ exercises were designed against these lectures (`docs/design/execution.md`,
+  "Languages in the plan").
 
 Exercises generated from these lectures stay in your workspace, like any course's.

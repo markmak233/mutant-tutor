@@ -14,11 +14,11 @@ Each item has the fields of a plan's item (`id`, `knowledge_point`, `lecture`, `
 `type`, `interface`, `framework`, `notes`, `reason`); `tests/test_regression_set.py` reads
 the file as the pipeline reads a plan and checks that every cited section exists.
 
-The C++ set cannot be run yet: a course cannot declare C++ until the Environment page can
-add it (`docs/design/execution.md`, "Languages in the plan"). Its test already checks it.
-
 A run calls real models, so it is started by hand, on a course made for it from the
-workshop's lectures (`../lectures/README.md`, "Using them"), never on a course in use:
+workshop's lectures (`../lectures/README.md`, "Using them"), never on a course in use. The
+course's lectures are read into its cache first (the Lectures page does it, or
+`python -m tutor.materials <the course's lectures folder>`); without that every item stops
+with "no cached pages" before any model is called:
 
 ```bash
 python -m tutor.graph items examples/regression/c-workshop.json --batch c-v1
