@@ -791,8 +791,27 @@ themselves, so a cheap layer comes first and a stronger one later.
     class item's test again checked every line of a 50-value input, this time correctly).
     The other changes between the runs are not attributed to the paragraph: two items it
     does not bear on passed at once, and two others took more rounds. Not read by a real
-    model yet: the judge's, the hints' and the held-out writer's C++ prompts; nobody has
-    read the generated exercises for their teaching.
+    model yet: the judge's, the hints' and the held-out writer's C++ prompts.
+    The 19 saved exercises were then read for their teaching (2026-12-07, by Claude; five
+    Concept sections by their headings only). No statement about C++ was found wrong, and
+    the references are numbered steps with the example's values, the hints go by level,
+    every departure from the slides is listed as an assumption. Nine can be used as they
+    are. Two mislead: a question whose example output has the wrong number of spaces (its
+    tests were repaired, its example and the reference's comments were not), and hints
+    that tell the learner to print a line number the question never asks for (with a
+    mutant about it and an unused counter left in the reference). Eight have one gap each:
+    a Concept that says two things about where the read goes; an example whose prices
+    round half to even with no word on it; a Concept whose pseudocode is the task's own
+    rule; the mutant with `<=` in the sorting rule, which the item is about, dropped in a
+    repair where a test was wanted; the constructor with its initialiser list already in
+    the skeleton of both class exercises; and the debugging item, whose bug in both runs
+    is none of the slide's three and uses the condition the slide gives as the safe one.
+    What these have in common: no rule sees them, since they sit in the question's text,
+    the hints and comments; and four are what a repair left behind, which changes what the
+    validator named and not the example, the hints or the assumptions written for the
+    draft before. The two runs do not differ in this. Two faults are the set's own: one
+    item asks for `std::istringstream`, which no lecture teaches, and one for a function
+    the slide prints whole.
   - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
     differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
     test with JUnit, which bears on whether tests stay pytest.
