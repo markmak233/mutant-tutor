@@ -18,6 +18,30 @@ def test_python_needs_nothing_declared_and_c_is_a_table_of_its_own():
     assert languages.problems(data) == []
 
 
+def test_the_compiled_language_is_the_supported_one_the_course_declares(monkeypatch):
+    """What holds for any compiled language (tests only in a container) asks this. C++ is
+    not open to a course yet, so its table names no language here until it is."""
+    assert languages.compiled_language({}) is None
+    assert languages.compiled_language({"languages": {"c": {}}}).title == "C"
+    assert languages.compiled_language({"languages": {"cpp": {}}}) is None
+
+    monkeypatch.setattr(languages, "SUPPORTED", ("c", "cpp"))
+    assert languages.compiled_language({"languages": {"cpp": {}}}).compiler == "c++"
+
+
+def test_a_course_declaring_two_compiled_languages_is_told_to_keep_one(monkeypatch):
+    """Generation reads one language a course; the second would be passed over silently."""
+    monkeypatch.setattr(languages, "SUPPORTED", ("c", "cpp"))
+    both = {"languages": {"cpp": {"flags": ["-std=c++17"]}, "c": {"flags": ["-Wall"]}}}
+
+    [problem] = languages.problems(both)
+    assert problem == ("a course has one compiled language, and this one declares "
+                       "[languages.cpp] and [languages.c]: keep one")
+    # Wrong as the file is, the container rule still has a language to answer for.
+    assert languages.compiled_language(both).key == "cpp"
+    assert languages.problems({"languages": {"cpp": {"flags": ["-std=c++17"]}}}) == []
+
+
 @pytest.mark.parametrize(("languages_table", "says"), [
     ({"rust": {}}, "[languages.rust]: rust is not supported yet (exercises can be in Python or C)"),
     ({"c": {"compiler": "clang"}}, "[languages.c]: unknown key compiler (known: flags)"),
@@ -67,15 +91,32 @@ def test_the_flags_most_compile_lines_share_are_suggested_with_the_first_such_li
         ("lecture07", "p.2", "cc -std=c99 -Wall -DNUM=100 define.c -o program"),
         ("lecture08", "p.3", "The access rights: -Wall in a sentence, not a compile line"),
     ]
-    found = languages.suggested_c_flags(pages)
+    found = languages.suggested_flags(pages)
     assert found.flags == ["-Wall", "-std=c99"]
     assert (found.lecture, found.page, found.count, found.lines) == ("lecture02", "p.4", 3, 4)
     assert found.line == "gcc -Wall -std=c99 celsius.c -o f2c"
 
 
+def test_a_cpp_courses_flags_come_from_its_g_plus_plus_lines_only():
+    """Each language reads its own compiler's lines: a C line in a C++ lecture (or the
+    other way round) says nothing about the course's flags."""
+    pages = [
+        ("week1", "p.2", "g++ -std=c++17 -Wall rain.cpp -o rain"),
+        ("week1", "p.6", "clang++ -Wall -std=c++17 words.cpp"),
+        ("week2", "p.1", "c++ -std=c++20 -Wextra sort.cpp"),
+        ("week2", "p.3", "gcc -std=c99 -Wall old.c"),  # C's compiler: not a C++ line
+        ("week3", "p.1", "Written in C++ -std=c++11 was once new."),  # "C++", not the command
+    ]
+    found = languages.suggested_flags(pages, "cpp")
+    assert found.flags == ["-std=c++17", "-Wall"]
+    assert (found.lecture, found.page, found.count, found.lines) == ("week1", "p.2", 2, 3)
+    assert languages.suggested_flags(pages).flags == ["-std=c99", "-Wall"]  # C: its one line
+    assert languages.suggested_flags(pages[:3]) is None  # no gcc line: nothing for C
+
+
 def test_no_compile_line_with_flags_suggests_nothing():
     pages = [("l1", "p.1", "gcc hello.c\nmake all"), ("l2", "p.1", "Use the gcc compiler.")]
-    assert languages.suggested_c_flags(pages) is None
+    assert languages.suggested_flags(pages) is None
 
 
 def test_lecture_pages_reads_the_cached_lectures(tmp_path):
@@ -88,4 +129,4 @@ def test_lecture_pages_reads_the_cached_lectures(tmp_path):
     pages = languages.lecture_pages(Path(tmp_path))
     assert pages == [("lecture02.html", "p.1", "gcc -Wall -std=c99 a.c"),
                      ("lecture02.html", "p.2", "no command")]
-    assert languages.suggested_c_flags(pages).flags == ["-Wall", "-std=c99"]
+    assert languages.suggested_flags(pages).flags == ["-Wall", "-std=c99"]

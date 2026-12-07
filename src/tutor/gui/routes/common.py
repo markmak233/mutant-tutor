@@ -154,9 +154,11 @@ NOTICES.update({
 ENVIRONMENT_NOTICES = {"install": "installed", "build": "image-built",
                        "requires-draft": "draft-ready", "image-record": "image-recorded"}
 RECENT_TASKS = 5
-C_NEEDS_CONTAINER = ("A C course's exercises are validated only in a container, so a batch "
-                     "starts once the course runs its tests in one: choose it on the "
-                     "Environment page (step 3) and build the test image (step 4).")
+# Why no batch starts for a course in a compiled language whose tests would run on this
+# machine; %(language)s is the language's name ("C"), filled in where it is shown.
+NEEDS_CONTAINER = N_("A %(language)s course's exercises are validated only in a container, "
+                     "so a batch starts once the course runs its tests in one: choose it on "
+                     "the Environment page (step 3) and build the test image (step 4).")
 UPLOAD_LIMIT_BYTES = 500 * 1024 * 1024  # one upload request, all its files together
 
 

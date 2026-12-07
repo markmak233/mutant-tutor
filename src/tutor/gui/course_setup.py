@@ -128,11 +128,13 @@ def setup_gaps(course: Course, rows: list[LectureRow]) -> list[tuple[str, str | 
         gaps.append((_("No model writes exercises yet: choose one for the generate role, or "
                        "copy another course's models."), "models", _("Models")))
     runner = data.get("isolation", {}).get("runner")
-    if languages.is_c(data):
-        # C exercises are validated only in a container (docs/design/execution.md, "C").
+    if language := languages.compiled_language(data):
+        # C and C++ exercises are validated only in a container (docs/design/execution.md,
+        # "C"); the sentence names the course's own language.
         if runner != "container":
-            gaps.append((_("A C course's tests run only in a container: choose it, and "
-                           "build the test image."), "environment_view", _("Environment")))
+            gaps.append((_("A %(language)s course's tests run only in a container: choose "
+                           "it, and build the test image.") % {"language": language.title},
+                         "environment_view", _("Environment")))
     elif runner is None:
         gaps.append((_("Where tests run is not chosen, so they run on this machine with a "
                        "warning."), "environment_view", _("Environment")))

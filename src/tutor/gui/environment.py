@@ -36,6 +36,7 @@ import tomlkit
 
 from tutor import (
     compat,
+    compiled,
     container,
     course_requirements,
     image_recipe,
@@ -115,9 +116,17 @@ def is_c_course(course: Course) -> bool:
     return languages.is_c(_data(course))
 
 
-def c_without_container(course: Course) -> bool:
-    """A C course whose tests would not run in a container: no batch can start."""
-    return is_c_course(course) and runner(course) != "container"
+def compiled_language(course: Course) -> compiled.Compiled | None:
+    """The compiled language the course declares (C; C++ once a course can declare it), or
+    None: what a static check cannot bound, so its tests run only in a container."""
+    return languages.compiled_language(_data(course))
+
+
+def compiled_without_container(course: Course) -> compiled.Compiled | None:
+    """The course's compiled language when its tests would not run in a container (no batch
+    can start then), else None."""
+    language = compiled_language(course)
+    return language if language and runner(course) != "container" else None
 
 
 def runner(course: Course) -> str | None:
@@ -374,9 +383,11 @@ def save_runner(course: Course, chosen: str, understood: bool) -> list[str]:
     """[isolation] runner = chosen; the table's other keys stay."""
     if chosen not in RUNNERS:
         return [_("Choose where tests run: container or host.")]
-    if chosen == "host" and languages.is_c(_data(course)):
-        return [_("A C course's tests run only in a container: a static check cannot bound "
-                  "what C code does (docs/design/execution.md, \"C\").")]
+    if chosen == "host" and (language := compiled_language(course)):
+        # The language's name is filled in, so a C course reads what it always read.
+        return [_("A %(language)s course's tests run only in a container: a static check "
+                  "cannot bound what %(language)s code does (docs/design/execution.md, "
+                  "\"C\").") % {"language": language.title}]
     if chosen == "host" and not understood:
         return [_("To run tests on this machine, tick that you understand generated code "
                   "then runs with your rights.")]

@@ -93,6 +93,9 @@ ZPROFILE = """\
 # so a file the owner wrote stays theirs.
 C_EDITOR_FILE = ".vscode/c_cpp_properties.json"
 C_EDITOR_NAME = "tutor: from [languages.c] in workspace.toml"
+# The name per language: a C++ course's file says [languages.cpp]. A file under either name
+# is this tool's, so changing a course's language rewrites the one the other language left.
+_EDITOR_NAMES = {"c": C_EDITOR_NAME, "cpp": "tutor: from [languages.cpp] in workspace.toml"}
 # gcc's -std values, by the cStandard VS Code names the same standard with.
 _C_STANDARDS = {
     "c89": "c89", "c90": "c89", "iso9899:1990": "c89", "iso9899:199409": "c89",
@@ -103,6 +106,17 @@ _C_STANDARDS = {
     "gnu89": "gnu89", "gnu90": "gnu89", "gnu99": "gnu99", "gnu9x": "gnu99",
     "gnu11": "gnu11", "gnu1x": "gnu11", "gnu17": "gnu17", "gnu18": "gnu17",
     "gnu2x": "gnu23", "gnu23": "gnu23",
+}
+
+
+# g++'s -std values, by the cppStandard VS Code names the same standard with.
+_CPP_STANDARDS = {
+    "c++98": "c++98", "c++03": "c++03", "c++11": "c++11", "c++0x": "c++11",
+    "c++14": "c++14", "c++1y": "c++14", "c++17": "c++17", "c++1z": "c++17",
+    "c++20": "c++20", "c++2a": "c++20", "c++23": "c++23", "c++2b": "c++23",
+    "gnu++98": "gnu++98", "gnu++03": "gnu++03", "gnu++11": "gnu++11", "gnu++0x": "gnu++11",
+    "gnu++14": "gnu++14", "gnu++1y": "gnu++14", "gnu++17": "gnu++17", "gnu++1z": "gnu++17",
+    "gnu++20": "gnu++20", "gnu++2a": "gnu++20", "gnu++23": "gnu++23", "gnu++2b": "gnu++23",
 }
 
 
@@ -118,12 +132,27 @@ def c_standard(flags: list[str]) -> str:
     return standard
 
 
-def c_editor_config(flags: list[str]) -> str:
-    """The text of .vscode/c_cpp_properties.json for a C course with these flags. Headers
-    the exercises include ("student.h") sit beside student.c, so the folder is searched."""
+def cpp_standard(flags: list[str]) -> str:
+    """VS Code's cppStandard for these compiler flags; the last -std wins, as in g++.
+    "${default}" when they name none or one VS Code has no name for. (-ansi is C++98 to
+    g++, which the lectures never use: left to the default.)"""
+    standard = "${default}"
+    for flag in flags:
+        if flag.startswith("-std="):
+            standard = _CPP_STANDARDS.get(flag.removeprefix("-std="), "${default}")
+    return standard
+
+
+def c_editor_config(flags: list[str], language: str = "c") -> str:
+    """The text of .vscode/c_cpp_properties.json for a C course (or, `language` "cpp", a C++
+    course) with these flags: the one file VS Code's C/C++ extension reads for both, with
+    the language's own standard key. Headers the exercises include ("student.h") sit beside
+    the student's file, so the folder is searched."""
+    standard = ({"cppStandard": cpp_standard(flags)} if language == "cpp"
+                else {"cStandard": c_standard(flags)})
     return json.dumps({"configurations": [{
-        "name": C_EDITOR_NAME,
-        "cStandard": c_standard(flags),
+        "name": _EDITOR_NAMES[language],
+        **standard,
         "compilerArgs": list(flags),
         "includePath": ["${workspaceFolder}/**"],
         "intelliSenseMode": "${default}",
@@ -140,12 +169,13 @@ def c_editor_config_kept(root: Path) -> bool:
                  .get("configurations", [])]
     except (ValueError, AttributeError, OSError):
         return True  # unreadable as ours: someone else's
-    return names != [C_EDITOR_NAME]
+    return not (len(names) == 1 and names[0] in _EDITOR_NAMES.values())
 
 
-def write_c_editor_config(root: Path, flags: list[str] | None) -> bool:
-    """Write (flags) or remove (None) this course's c_cpp_properties.json, unless the course
-    has one of its own; False when it was left alone for that reason."""
+def write_c_editor_config(root: Path, flags: list[str] | None, language: str = "c") -> bool:
+    """Write (flags, for a C course or a "cpp" one) or remove (None) this course's
+    c_cpp_properties.json, unless the course has one of its own; False when it was left
+    alone for that reason."""
     if c_editor_config_kept(root):
         return False
     path = root / C_EDITOR_FILE
@@ -153,7 +183,7 @@ def write_c_editor_config(root: Path, flags: list[str] | None) -> bool:
         path.unlink(missing_ok=True)
         return True
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(c_editor_config(flags), encoding="utf-8", newline="\n")
+    path.write_text(c_editor_config(flags, language), encoding="utf-8", newline="\n")
     return True
 
 

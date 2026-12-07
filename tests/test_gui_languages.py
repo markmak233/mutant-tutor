@@ -11,10 +11,11 @@ import pytest
 
 pytest.importorskip("flask")  # the `gui` extra
 
+from tutor import languages  # noqa: E402
 from tutor.doctor_rows import Row  # noqa: E402
 from tutor.gui import courses, doctor_page, environment, languages_page, tasks  # noqa: E402
 from tutor.gui.app import create_app  # noqa: E402
-from tutor.gui.routes.common import C_NEEDS_CONTAINER  # noqa: E402
+from tutor.gui.routes.common import NEEDS_CONTAINER  # noqa: E402
 from tutor.materials import cache  # noqa: E402
 
 TOKEN = "test-token"
@@ -201,6 +202,30 @@ def test_a_c_course_cannot_choose_the_host(root, course):
     assert "isolation" not in _data(course)
 
 
+def test_the_container_rule_names_the_courses_own_compiled_language(root, course,
+                                                                   monkeypatch):
+    """The rule is every compiled language's, not C's alone: with C++ accepted (as it will
+    be once a course can declare it), a C++ course is refused the host in its own name, by
+    the save, on the course page and on the new-batch page. The Environment page itself
+    cannot list C++ yet, so its own sentence is checked when it can."""
+    monkeypatch.setattr(languages, "SUPPORTED", ("c", "cpp"))
+    path = root / "cdemo" / "workspace.toml"
+    path.write_text(TOML + '\n[languages.cpp]\nflags = ["-std=c++17", "-Wall"]\n',
+                    encoding="utf-8")
+    client = _browser(root)
+
+    assert environment.compiled_without_container(course).title == "C++"
+    with create_app(root, TOKEN).test_request_context():
+        [problem] = environment.save_runner(course, "host", True)
+    assert problem.startswith("A C++ course's tests run only in a container: a static check "
+                              "cannot bound what C++ code does")
+    assert "isolation" not in _data(course)
+    assert "A C++ course&#39;s tests run only in a container" in _page(client, "/c/cdemo/")
+    refused = post(client, "/c/cdemo/new-batch", {"label": "w1", "mode": "learn"})
+    assert refused.status_code == 409
+    assert "A C++ course&#39;s exercises are validated only" in refused.get_data(as_text=True)
+
+
 def test_a_language_not_supported_is_said_on_the_page_and_the_course_page(root, course):
     path = course.workspace.root / "workspace.toml"
     path.write_text(path.read_text(encoding="utf-8") + "\n[languages.rust]\n", encoding="utf-8")
@@ -245,7 +270,7 @@ def test_new_batch_waits_for_a_c_course_to_run_its_tests_in_a_container(root, co
     form = {"label": "w1", "lecture": "lecture02.html", "mode": "learn", "how": "auto"}
     response = post(client, "/c/cdemo/new-batch", form)
     assert response.status_code == 409
-    assert C_NEEDS_CONTAINER.startswith("A C course's")
+    assert NEEDS_CONTAINER.startswith("A %(language)s course's")
     assert started == []
     assert "A C course&#39;s tests run only in a container" in _page(client, "/c/cdemo/")
 

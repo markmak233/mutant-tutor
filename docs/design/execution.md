@@ -740,7 +740,18 @@ themselves, so a cheap layer comes first and a stronger one later.
     language", doctor's parts and the host setup page all read, so none of them can show
     C++ earlier): the Environment page's language part (adding and removing C++, its flags
     and headers, VS Code's C++ standard), doctor's C++ part with a smoke example, the host
-    setup page, and the compiler in the requirements a model reads from lectures.
+    setup page, and the compiler in the requirements a model reads from lectures. Decided
+    (owner, 2026-12-07): a course has one compiled language, C or C++, since its plan,
+    drafts and prompts are one language's; a file declaring both is reported
+    (`languages.problems`), not half used. g++ in a lecture is recognised in code from the
+    model's entry, with no change to the requirements prompt, whose new version would make
+    every course pay to read its lectures again. Adding C++ writes `gxx` alone to
+    `[requires]`: the image's g++ brings its gcc. Built first, with nothing a C course
+    sees changed: what holds for any compiled language asks
+    `languages.compiled_language`, not `is_c` (host refused as the place tests run, the
+    course page's gap, the new-batch page), and names the course's own language; the
+    flags proposed from the lectures are read per language (`g++`, `c++` and `clang++`
+    lines for C++); `.vscode/c_cpp_properties.json` gets `cppStandard` for a C++ course.
   - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
     differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
     test with JUnit, which bears on whether tests stay pytest.

@@ -47,6 +47,9 @@ def environment_page(course: courses.Course, problems: list[str], code: int = 20
                            install=environment.install_shown(course),
                            running=tasks.running(course.workspace.root),
                            language=languages_page.language_view(course),
+                           # The course's compiled language (C), or None: host is not
+                           # offered for one.
+                           compiled=environment.compiled_language(course),
                            languages=languages_page.languages_view(course),
                            setup_fixes=doctor_page.inputs(course),
                            original_kept=fix_state.retained(course),

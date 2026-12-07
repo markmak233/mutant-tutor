@@ -46,7 +46,7 @@ class LanguageView:
 def language_view(course: Course) -> LanguageView:
     data = _data(course)
     table = data.get("languages", {}).get("c", {}) if languages.is_c(data) else {}
-    suggestion = languages.suggested_c_flags(languages.lecture_pages(course.workspace.root))
+    suggestion = languages.suggested_flags(languages.lecture_pages(course.workspace.root))
     flags = table.get("flags") if isinstance(table, dict) else None
     if not isinstance(flags, list):
         flags = suggestion.flags if suggestion else list(DEFAULT_FLAGS)
@@ -155,7 +155,7 @@ def languages_view(course: Course) -> LanguagesView:
     rows = [LanguageRow(lang, requires.get(lang.toolchain, ""), lang is not languages.PYTHON)
             for lang in chosen]
     addable = [lang for lang in languages.LANGUAGES.values() if lang not in chosen]
-    hint = (languages.suggested_c_flags(languages.lecture_pages(course.workspace.root))
+    hint = (languages.suggested_flags(languages.lecture_pages(course.workspace.root))
             if languages.C in addable else None)
     return LanguagesView(rows, addable, languages.not_supported_yet(), hint)
 
