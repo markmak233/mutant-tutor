@@ -13,6 +13,8 @@ api. The reference respects the exercise's static API constraints (see api.py).
 main. `python student.py` runs on its own (metadata `standalone`): both student.py and the
    reference have an `if __name__ == "__main__":` block, and for a function exercise the
    reference run that way exits cleanly (it runs the question's example).
+ex. A whole program in C or C++: for the input the question's Example gives, the reference
+   prints what the Example shows (example.py). Not applicable to anything else.
 
 Rules 1-3 and 5 run the exercise's own test file with a different candidate as student.py;
 rule 4 runs the exercise's differential test instead. Neither needs to know whether the
@@ -55,7 +57,7 @@ from tutor.testkit import (
     hadoop_runner_supported,
 )
 from tutor.testkit_c import C_STRICT_ENV
-from tutor.validation import csource
+from tutor.validation import csource, example
 from tutor.validation.api import count_uses, find_violations, is_main_block
 from tutor.validation.exercise import ExerciseFiles
 from tutor.validation.safety import (
@@ -84,7 +86,7 @@ class Status(Enum):
 class RuleResult:
     """One line of the report: which rule, how it ended, and a one-line reason."""
 
-    rule: str  # "0", "safe", "1" to "5", or "api"
+    rule: str  # "0", "safe", "1" to "5", "api", "main" or "ex"
     name: str
     status: Status
     detail: str
@@ -146,6 +148,7 @@ def validate(ex: ExerciseFiles, timeout_s: float | None = None,
             *_skipped_test_rules(reason),
             check_api_constraints(ex),
             RuleResult("main", "runs on its own", Status.SKIPPED, reason, 0.0),
+            check_example(ex, run=False),
         ])
     if timeout_s is None:
         timeout_s = ex.timeout_s
@@ -165,20 +168,23 @@ def validate(ex: ExerciseFiles, timeout_s: float | None = None,
             *skipped,
             check_api_constraints(ex),
             check_main(ex, timeout_s),
+            # The Example is compared with a reference the tests accept: not before.
+            check_example(ex, run=False),
         ])
     # The reference passes, so the remaining runs are independent of each other: run them
     # at once (a Spark exercise took 47 s instead of 96, 2026-10-30). The report keeps the
     # rule order.
-    skeleton, mutants, oracle, distribution, main = in_parallel([
+    skeleton, mutants, oracle, distribution, main, shown = in_parallel([
         lambda: check_skeleton_fails(ex, timeout_s),
         lambda: check_mutants_killed(ex, timeout_s),
         lambda: check_matches_oracle(ex, timeout_s),
         lambda: check_distribution(ex, timeout_s),
         lambda: check_main(ex, timeout_s),
+        lambda: check_example(ex, timeout_s),
     ])
     return ValidationReport(ex.exercise_id, [
         fmt, safe, reference, skeleton, mutants, oracle, distribution,
-        check_api_constraints(ex), main,
+        check_api_constraints(ex), main, shown,
     ])
 
 
@@ -198,6 +204,7 @@ def _skipped_after_safety(reason: str) -> list[RuleResult]:
         *_skipped_test_rules(reason),
         RuleResult("api", "api constraints", Status.SKIPPED, reason, 0.0),
         RuleResult("main", "runs on its own", Status.SKIPPED, reason, 0.0),
+        RuleResult("ex", "example matches", Status.SKIPPED, reason, 0.0),
     ]
 
 
@@ -334,6 +341,36 @@ def _check_main_c(ex: ExerciseFiles) -> RuleResult:
                           0.0)
     return RuleResult("main", "runs on its own", Status.OK,
                       "a program with main, compiled and run as the course runs one", 0.0)
+
+
+def check_example(ex: ExerciseFiles, timeout_s: float | None = None,
+                  run: bool = True) -> RuleResult:
+    """Rule ex: the reference prints what the question's Example shows for the Example's
+    input (example.py: a whole program in C or C++ whose Example can be read; anything else
+    is not applicable). `run` False: the check cannot be run yet (the reference fails its
+    tests, or no test can run here), so an exercise it applies to is skipped.
+
+    A difference is the Example's fault: this runs only once the tests accept the
+    reference. The detail says so, for the repair round that reads it."""
+    name = "example matches"
+    if not run:
+        found = example.applies(ex)
+        if isinstance(found, str):
+            return RuleResult("ex", name, Status.NOT_APPLICABLE, found, 0.0)
+        return RuleResult("ex", name, Status.SKIPPED,
+                          "skipped: the reference must pass its tests first", 0.0)
+    compared = example.check(ex, timeout_s)
+    if compared.status == example.NOT_APPLICABLE:
+        return RuleResult("ex", name, Status.NOT_APPLICABLE, compared.detail, 0.0)
+    if compared.status == example.OK:
+        return RuleResult("ex", name, Status.OK, compared.detail, compared.duration_s)
+    detail = compared.detail
+    if compared.status == example.FAIL:
+        detail += ("; the tests pass with the reference, so correct the Example, and any "
+                   "comment or hint that quotes it")
+    # A run that gave no verdict fails too, as a differential test that cannot run does:
+    # nothing shows the Example is right.
+    return RuleResult("ex", name, Status.FAIL, detail, compared.duration_s, compared.excerpt)
 
 
 def has_main_block(source: str) -> bool:

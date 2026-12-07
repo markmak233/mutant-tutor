@@ -10,6 +10,7 @@ are validated here too; `pytest -m docker` validates them where they count, in a
 """
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from tutor.validation.checks import (
     Status,
     check_api_constraints,
     check_distribution,
+    check_example,
     check_main,
     check_mutants_killed,
     check_reference_passes,
@@ -305,6 +307,59 @@ def test_the_cpp_examples_are_valid(name, in_container):
     assert report.valid, format_report(report)
     assert report.result("3").detail == CPP_EXAMPLES[name]
     assert report.result("4").status is Status.OK
+
+
+# --- rule ex: the question's Example against the reference -----------------------------------
+
+
+@needs_cxx
+def test_the_examples_example_is_what_its_reference_prints(in_container):
+    """The whole program's Example is run and agrees; the class exercise's Example is a
+    list of calls, which the rule leaves alone."""
+    whole, calls = (load_exercise(EXAMPLES / name / "exercise", EXAMPLES / name / "solution")
+                    for name in CPP_EXAMPLES)
+
+    ran = check_example(whole, 60)
+    assert ran.status is Status.OK, ran.detail
+    assert ran.detail == "the reference prints the Example's 2 line(s) for its input"
+    left = check_example(calls, 60)
+    assert left.status is Status.NOT_APPLICABLE
+    assert "a function exercise" in left.detail
+
+
+@needs_cxx
+def test_an_example_the_reference_does_not_print_fails_the_exercise(tmp_path, in_container):
+    """A space too many in one shown line (what a repair of the tests alone leaves behind):
+    every other rule still passes, rule ex names the line and says which side to correct,
+    and the exercise is not VALID."""
+    name = "station-rain-summary-cpp"
+    shutil.copytree(EXAMPLES / name, tmp_path / name)
+    for file in ("exercise/student.cpp", "solution/skeleton.cpp"):
+        path = tmp_path / name / file
+        text = path.read_text(encoding="utf-8")
+        assert text.count("\nlake 5 2.5\n") == 1
+        path.write_text(text.replace("\nlake 5 2.5\n", "\nlake  5 2.5\n"), encoding="utf-8")
+
+    report = validate(load_exercise(tmp_path / name / "exercise", tmp_path / name / "solution"))
+
+    assert not report.valid
+    assert [r.rule for r in report.results if r.status is Status.FAIL] == ["ex"]
+    rule = report.result("ex")
+    assert rule.detail == (
+        "the Example differs from what the reference prints in 1 line(s); the tests pass "
+        "with the reference, so correct the Example, and any comment or hint that quotes it")
+    assert rule.excerpt == ("line 1: the Example shows 'lake  5 2.5', the program prints "
+                            "'lake 5 2.5'")
+
+
+def test_rule_ex_is_skipped_only_where_it_would_have_run():
+    """Asked without running (the reference failed its tests): an exercise the rule applies
+    to is skipped, which counts against it; one it does not apply to stays n/a."""
+    whole, calls = (load_exercise(EXAMPLES / name / "exercise", EXAMPLES / name / "solution")
+                    for name in CPP_EXAMPLES)
+
+    assert check_example(whole, run=False).status is Status.SKIPPED
+    assert check_example(calls, run=False).status is Status.NOT_APPLICABLE
 
 
 def test_the_class_example_names_its_member_functions(in_container):

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The question's Example is checked.** A new validation rule, `ex`: for a whole program
+  in C or C++, the reference must print what the question's Example shows for the
+  Example's input. An Example that a repair left behind (the tests corrected, the Example
+  not) now fails the exercise and goes back to repair. Python exercises, function
+  exercises and Examples in another shape are not applicable. An older exercise whose
+  Example is wrong becomes INVALID when validated again.
 - **C++ courses.** A course becomes a C++ course on its Environment page ("Add a
   language"), as it becomes a C one: `[languages.cpp]` with the flags of the lectures'
   g++ lines, `gxx` in `[requires]`, tests only in a container. A course has one compiled

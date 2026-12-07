@@ -149,7 +149,7 @@ def test_metadata_that_breaks_the_format_skips_every_other_rule(tmp_path, metada
     assert report.result("0").status is Status.FAIL
     assert expected in report.result("0").detail
     others = [r for r in report.results if r.rule != "0"]
-    assert [r.status for r in others] == [Status.SKIPPED] * 8
+    assert [r.status for r in others] == [Status.SKIPPED] * 9
     assert all(r.duration_s == 0.0 for r in others)
     assert not report.valid
 
@@ -173,7 +173,7 @@ def test_unsafe_code_is_never_run(tmp_path, extra_files, expected):
     assert report.result("safe").status is Status.FAIL
     assert expected in report.result("safe").detail
     later = [r for r in report.results if r.rule not in ("0", "safe")]
-    assert [r.status for r in later] == [Status.SKIPPED] * 7
+    assert [r.status for r in later] == [Status.SKIPPED] * 8
     assert all(r.duration_s == 0.0 for r in later)
     assert not report.valid
 
@@ -636,7 +636,7 @@ def test_cli_saves_the_report_as_json(tmp_path):
     assert data["exercise_id"] == "demo"
     assert data["valid"] is False
     assert [r["rule"] for r in data["results"]] == ["0", "safe", "1", "2", "3", "4", "5", "api",
-                                                 "main"]
+                                                 "main", "ex"]
     assert data["results"][4]["status"] == "FAIL"  # zero mutants fails rule 3
     assert "validated_at" in data and "tool_commit" in data
 

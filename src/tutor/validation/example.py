@@ -1,6 +1,6 @@
 """The question's Example against the reference: does the program print what the Example
-shows for the input the Example gives? (docs/design/validation.md; a check being measured,
-not yet one of the validator's rules.)
+shows for the input the Example gives? (docs/design/validation.md, rule `ex`; checks.py
+makes its answer a line of the report.)
 
 Why: the tests and the Example are written separately. A repair that corrects the tests'
 expected values leaves the Example as it was, and a learner who compares their output with
@@ -212,6 +212,19 @@ def written_test(example: Example, source: str) -> str:
     return _TEST.format(source=source, stdin=example.stdin, shown=list(example.shown))
 
 
+def applies(ex: ExerciseFiles) -> Example | str:
+    """The Example the check would run for `ex`, or, as a str, why it does not apply.
+    Nothing is run: the validator asks this when it cannot run the check (the reference
+    failed its tests), to tell "not applicable" from "skipped"."""
+    if ex.compiled is None:
+        return "Python: the Example is not run as a program's input"
+    if ex.metadata.get("interface") != "file":
+        return "a function exercise: its Example is a call, not a program's input"
+    question = question_source(ex.skeleton.read_text(encoding="utf-8"), ex.language)
+    example = parse(question)
+    return f"not read: {example}" if isinstance(example, str) else example
+
+
 def check(ex: ExerciseFiles, timeout_s: float | None = None) -> Compared:
     """Compare the Example of `ex`'s question with what its reference prints.
 
@@ -220,16 +233,9 @@ def check(ex: ExerciseFiles, timeout_s: float | None = None) -> Compared:
     run here, so which side is wrong is for the caller to say (when rule 1 has passed, the
     tests agree with the reference, and the Example is the side to fix).
     """
-    language = ex.compiled
-    if language is None:
-        return Compared(NOT_APPLICABLE, "Python: the Example is not run as a program's input")
-    if ex.metadata.get("interface") != "file":
-        return Compared(NOT_APPLICABLE, "a function exercise: its Example is a call, not a "
-                                        "program's input")
-    question = question_source(ex.skeleton.read_text(encoding="utf-8"), ex.language)
-    example = parse(question)
+    example = applies(ex)
     if isinstance(example, str):
-        return Compared(NOT_APPLICABLE, f"not read: {example}")
+        return Compared(NOT_APPLICABLE, example)
     with tempfile.TemporaryDirectory(prefix="tutor-example-") as tmp:
         # run_pytest copies files from paths, so the written test needs one of its own.
         test = Path(tmp) / EXAMPLE_TEST

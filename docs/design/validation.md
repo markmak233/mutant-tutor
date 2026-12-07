@@ -112,6 +112,31 @@ Rule 5 and the API check (phase 1g):
   exercise from before the rule) are n/a. The pipeline asks for the block and writes
   `standalone: true` unless the model chose false. The skeleton's block raises
   NotImplementedError until the student writes the function, which is expected.
+- Rule `ex` (owner, 2026-12-07): for a whole program in C or C++, the reference, given
+  the input the question's Example shows, prints what the Example shows
+  (`validation/example.py`). Why: the tests and the Example are written apart, and a
+  repair that corrects the tests' expected values leaves the Example as it was; a learner
+  who compares their output with it is then misled by the question, and no other rule
+  reads it (found by reading the C++ regression set's exercises: an Example with three
+  spaces too few in every padded line, in an exercise every rule passed). The Example is
+  read from the student file's opening comment, as one `text` block in one of the two
+  shapes the hand-written examples show (the labels `input` and `output` on lines of
+  their own; or each label opening its content, later lines indented to that column). Its
+  input goes to the reference through a test file the rule writes, run as every rule's
+  tests are (the course's container); lines are compared without the white space at
+  their end and without empty lines at the end of the output, and leading and inner
+  spaces count. Only what is printed is compared, not the exit status. It runs once rule
+  1 has passed, beside rules 2 to 5, so a difference is the Example's fault and the
+  failure says so to the repair round. Not applicable, never a failure: Python, a
+  function exercise (its Example is a call), and an Example in any other shape, since a
+  guess would fail a good exercise. Measured before it became a rule, on 28 whole-program
+  exercises (the C++ set's two runs with every draft, the two examples, a demo course, a
+  C course): 23 agree, 5 differ and each is a wrong Example (four are one exercise's
+  rounds), 1 of the C course's is not read; none was a false alarm. Not measured: how
+  many repair rounds it adds. An older exercise whose Example is wrong becomes INVALID
+  when validated again. What it does not see: hints, assumptions and comments left
+  behind by a repair, and every function exercise (11 of the set's 19); an Example
+  written as the driver's input would bring those in, at the price of a prompt change.
 - Measured 2026-10-24 for rules 1-3, 5 and api: `station-average-rdd` about 29 s,
   `station-max-file` about 61 s.
 
