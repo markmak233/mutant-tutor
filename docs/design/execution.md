@@ -763,9 +763,15 @@ themselves, so a cheap layer comes first and a stronger one later.
     AddressSanitizer row reads `gxx`), with `station-rain-summary-cpp` as its smoke
     example. The batch page's note that the judge's prompt is unchecked shows for C++
     too. A course declaring C++ goes from a plan to a saved exercise with a stand-in
-    model, validated by g++ in the container (`pytest -m docker`). Still to do: the host
-    setup page, g++ among the requirements read from lectures, and the first run with a
-    real model.
+    model, validated by g++ in the container (`pytest -m docker`). Around it
+    (2026-12-07): among the requirements a model reads from lectures, an entry whose quote
+    shows `g++` or `clang++` becomes `gxx`, whether the model listed it as "other" or as
+    a C compiler whose quote shows no C compiler (`materials/requires.check`; what a real
+    model answers for g++ under the unchanged prompt is not measured, these are the two
+    answers the code takes); accepting `gxx` from the candidates adds C++, as accepting
+    `gcc` adds C, and with both ticked the course becomes a C++ one; the host setup page
+    has C's part for C++ (`gxx`, `CXX`, `c++`). Still to do: the first run with a real
+    model, which is also the regression set's first.
   - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
     differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
     test with JUnit, which bears on whether tests stay pytest.

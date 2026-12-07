@@ -19,6 +19,9 @@ worked out from the stored answers each time it is read, so a better check needs
 - a pip name that is not in its quote (`import cv2` for opencv-python) came from the model's
   knowledge, not the page, and is flagged, so the owner checks it on PyPI before installing:
   a made-up name can be one somebody registered.
+- a C++ compiler (g++, clang++) becomes `gxx`, [requires]' name for it, whether the model
+  listed it as "other" or as a C compiler: the prompt has no kind for it, and a new version
+  of the prompt would have every course pay to read its lectures again (owner, 2026-12-07).
 Entries naming one piece of software across lectures are merged, every source kept.
 
 The model is the `setup` role's, else `plan`'s, else `generate`'s: reading slides for facts
@@ -62,6 +65,14 @@ KINDS = ("pip", "python", "java", "hadoop", "gcc", "other")
 _NAMED_BY = {"python": ("python",), "java": ("java", "jdk", "jvm", "jre"),
              "hadoop": ("hadoop",), "gcc": ("gcc", "cc", "clang")}
 _NUMBER = re.compile(r"\d+(?:\.\d+)*")
+# A C++ compiler in a quote, as a word of its own: "g++ -std=c++17 a.cpp", "clang++". Not
+# the language's name ("written in C++"), which names no compiler to install.
+_CXX = re.compile(r"(?<![\w.+-])(?:g\+\+|clang\+\+)(?![\w+])")
+_CXX_NAMES = frozenset({"g++", "clang++"})
+# The kind such an entry gets: [requires]' name for the C++ compiler. Not one of the kinds
+# the model answers in (Found.kind, sent to it as the reply's schema), only of checked
+# entries.
+GXX = "gxx"
 
 PROMPT = """\
 You read a lecture's slides to find the software a student must install on their own
@@ -231,6 +242,10 @@ def check(found: Found, lecture: str, pages: dict[int, cache.Entry]
     if not quote or quote not in _squash(page.body):
         return drop(f"the quote is not on page {found.page}")
     name = found.name.strip()
+    if _is_cxx(found.kind, name, quote):
+        # model_copy does not validate, so the kind may be one the model's schema lacks.
+        return found.model_copy(update={"kind": GXX, "name": GXX,
+                                        "version": _version(GXX, found.version)}), None
     if found.kind in _NAMED_BY:
         name = found.kind  # [requires] knows these by this name
         # A version may follow at once ("python3", "openjdk-17"); a letter may not
@@ -254,6 +269,19 @@ def check(found: Found, lecture: str, pages: dict[int, cache.Entry]
         return drop("the quote does not name it")
     return found.model_copy(update={"name": name,
                                     "version": _version(found.kind, found.version)}), None
+
+
+def _is_cxx(kind: str, name: str, quote: str) -> bool:
+    """Whether an entry is a C++ compiler: its quote shows g++ or clang++, and the model
+    either named it so (under "other", or any kind) or called it a C compiler while the
+    quote shows no C compiler ("gcc and g++ are installed" stays gcc's)."""
+    if not _CXX.search(quote.lower()):
+        return False
+    if name.lower() in _CXX_NAMES:
+        return True
+    names_c = any(re.search(rf"(?<![a-z]){word}(?![a-z+])", quote.lower())
+                  for word in _NAMED_BY["gcc"])
+    return kind == "gcc" and not names_c
 
 
 def merge(checked: Iterable[tuple[Found, str]]) -> list[Candidate]:

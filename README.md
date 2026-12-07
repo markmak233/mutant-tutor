@@ -21,7 +21,8 @@ flowchart LR
 ```
 
 Courses in Python (plain Python, PySpark, MRJob) and, newly, C, whose first real batch came out
-5 of 5 VALID; C++ and Java are planned.
+5 of 5 VALID. C++ is built the same way and has not yet been run with a real model; Java is
+planned.
 
 It started as revision for a big data management course (none of its material is included)
 and is built as an AI engineering portfolio project.
@@ -92,7 +93,7 @@ What exists today and what does not yet ([changes](CHANGELOG.md)):
 | Part | Built | Planned |
 |---|---|---|
 | Validation | the five rules and the static API check above | |
-| Generation | plan, approve, generate, validate, repair; Python (plain, PySpark, MRJob) and C | C++ and Java, when a course needs them |
+| Generation | plan, approve, generate, validate, repair; Python (plain, PySpark, MRJob), C, and C++ (not yet run with a real model) | Java, when a course needs it |
 | Checks after generation | held-out solutions, a judge of teaching quality; commands, and buttons on a batch's page | |
 | Practice | exercises in VS Code, attempts recorded, hints (a command, and a tab on the exercise's page), `tutor test` in the container | |
 | Retrieval | measured against the whole lecture, which stayed | |

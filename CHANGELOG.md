@@ -5,9 +5,11 @@
 - **C++ courses.** A course becomes a C++ course on its Environment page ("Add a
   language"), as it becomes a C one: `[languages.cpp]` with the flags of the lectures'
   g++ lines, `gxx` in `[requires]`, tests only in a container. A course has one compiled
-  language, C or C++. An exercise whose metadata says `"language": "cpp"` is validated
-  like a C one: pytest tests build it with `tutor.testkit_c` (g++ in the test image), the
-  sanitizers are on, and a static check reads the C++ sources. Two hand-written examples
+  language, C or C++. A `g++` the lectures compile with is offered among the requirements
+  found in them, and accepting it adds C++. An exercise whose metadata says
+  `"language": "cpp"` is validated like a C one: pytest tests build it with
+  `tutor.testkit_c` (g++ in the test image), the sanitizers are on, and a static check
+  reads the C++ sources. Two hand-written examples
   (`examples/station-*-cpp`) and a regression set of ten plan items
   (`examples/regression/cpp-workshop.json`) come with it. The generation pipeline, the
   hints, the teaching judge and the held-out writer have C++ prompts of their own, tested

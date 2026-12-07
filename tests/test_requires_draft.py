@@ -97,6 +97,35 @@ def test_a_c_compiler_is_listed_as_gcc_and_its_short_names_need_a_word_of_their_
     assert kept is None and dropped.reason == "the quote does not name gcc"
 
 
+def test_a_cpp_compiler_becomes_gxx_however_the_model_listed_it():
+    """The prompt has no kind for a C++ compiler (and stays as it is, so no course is asked
+    again): g++ comes back as "other", or as a C compiler whose quote shows only g++. Both
+    become [requires]' gxx; the language's name alone, or gcc beside g++, do not."""
+    cpp_pages = {e.number: e for e in entries({
+        1: "Build with g++ -std=c++17 -Wall rain.cpp -o rain (g++ 13 or later)",
+        2: "On a Mac: clang++ -std=c++17 rain.cpp",
+        3: "The labs have gcc and g++ installed. This unit is taught in C++."})}
+
+    other, _ = req.check(found(kind="other", name="g++", version="13",
+                               quote="g++ -std=c++17 -Wall rain.cpp"), "L1", cpp_pages)
+    as_c, _ = req.check(found(kind="gcc", name="GCC",
+                              quote="g++ -std=c++17 -Wall rain.cpp"), "L1", cpp_pages)
+    clang, _ = req.check(found(kind="other", name="clang++", page=2,
+                               quote="clang++ -std=c++17 rain.cpp"), "L1", cpp_pages)
+    gcc, _ = req.check(found(kind="gcc", name="gcc", page=3,
+                             quote="gcc and g++ installed"), "L1", cpp_pages)
+    language, _ = req.check(found(kind="other", name="C++", page=3,
+                                  quote="taught in C++"), "L1", cpp_pages)
+
+    assert (other.kind, other.name, other.version) == ("gxx", "gxx", "13")
+    assert (as_c.kind, as_c.name) == (clang.kind, clang.name) == ("gxx", "gxx")
+    assert (gcc.kind, gcc.name) == ("gcc", "gcc")
+    assert (language.kind, language.name) == ("other", "C++")  # shown, never installed
+    [merged] = [c for c in req.merge([(other, "L1"), (as_c, "L1"), (clang, "L1")])]
+    assert (merged.kind, merged.name, merged.versions) == ("gxx", "gxx", ["13"])
+    assert len(merged.sources) == 3
+
+
 def test_a_pip_name_the_quotes_do_not_show_is_flagged_as_the_models_mapping():
     """`import cv2` shows the module; that pip calls it opencv-python is the model's word."""
     cv, _ = req.check(found(name="opencv-python", import_name="cv2", page=2,

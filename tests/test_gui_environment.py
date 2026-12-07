@@ -806,6 +806,28 @@ def test_accepting_gcc_from_the_lectures_adds_c_with_the_version_typed(root, cou
     assert data["languages"] == {"c": {"flags": ["-Wall"]}}
 
 
+def test_accepting_gxx_from_the_lectures_adds_cpp(root, course):
+    """A g++ the model listed as "other" is offered as gxx, the C++ compiler, and accepting
+    it makes the course a C++ course with the version typed, as gcc makes a C one."""
+    entries = [cache.Entry(1, None, "text", "h1", "Build it with g++ 14:\ng++ -Wall x.cpp")]
+    path = course.workspace.root / "cache" / "lectures" / "L1.pdf.md"
+    _write(path, cache.render("L1.pdf", entries))
+    _answer(course, path, {e.number: e for e in entries},
+            [{"kind": "other", "name": "g++", "version": "14", "page": 1,
+              "quote": "g++ -Wall x.cpp"}])
+    client = _browser(root)
+
+    text = client.get("/c/demo-course/environment/", base_url=BASE).get_data(as_text=True)
+    assert 'name="accept" value="gxx"' in text and "C++ compiler (g++)" in text
+    response = post(client, "/c/demo-course/environment/accept",
+                    {"accept": ["gxx"], "version:gxx": "14"})
+
+    assert response.status_code == 303, response.get_data(as_text=True)
+    data = tomllib.loads(_toml(course))
+    assert data["requires"]["gxx"] == "14" and "gcc" not in data["requires"]
+    assert data["languages"] == {"cpp": {"flags": ["-Wall"]}}
+
+
 def test_a_removed_module_row_is_named_as_such():
     """envcheck's probe reports "<package> imports" rows; they are not pip packages."""
     assert environment.kind("pydub imports") == "removed standard-library module"

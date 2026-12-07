@@ -510,14 +510,17 @@ def accept(course: Course, chosen: dict[str, str]) -> list[str]:
         table[_listed(table, name) or name] = version
     checked, problems = check_requires(list(table), list(table.values()), runner(course))
     problems = problems or save_requires(course, checked)
-    # gcc is C's toolchain: accepting it adds C to the course's languages (owner,
-    # 2026-11-07), with the version just written. Not for a course with a compiled
-    # language already: a C++ course that lists gcc beside gxx stays a C++ course.
-    if not problems and "gcc" in chosen and not compiled_language(course):
-        # Imported here: languages_page imports this module for its [requires] rules.
-        from tutor.gui import languages_page
+    # A compiler is a language's toolchain: accepting gcc adds C to the course's languages
+    # (owner, 2026-11-07), and gxx C++, with the version just written. Not for a course
+    # with a compiled language already: a C++ course that lists gcc beside gxx stays a C++
+    # course. With both ticked at once the course becomes a C++ one (a C++ course's
+    # lectures compile C as well, seldom the other way round); the page can change it.
+    for language in (languages.CPP, languages.C):
+        if not problems and language.toolchain in chosen and not compiled_language(course):
+            # Imported here: languages_page imports this module for its [requires] rules.
+            from tutor.gui import languages_page
 
-        problems = languages_page.add_language(course, languages.C.key)
+            problems = languages_page.add_language(course, language.key)
     return problems
 
 

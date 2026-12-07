@@ -114,12 +114,17 @@ brew --prefix openjdk@17</code></pre>
 </section>
 {% endif %}
 
-{% for language in languages if language.key == 'c' %}
-<section id="c"><h2>{{ _("C: existing setup") }}</h2>
-{% set c_link %}<a href="{{ back }}#course-needs">{{ _("the existing C compiler settings") }}</a>{% endset %}
-<p>{{ _("Use %(link)s for versions, flags and headers. C validation stays in a container. Native Windows C tests are unsupported; use WSL or the container.", link=c_link) }}</p>
-{% set code_gcc %}<code>gcc</code>{% endset %}{% set code_cc_var %}<code>CC</code>{% endset %}{% set code_cc %}<code>cc</code>{% endset %}
-<p>{{ _("The environment check reports %(gcc)s; host C tests use %(variable)s or %(cc)s. A found compiler version does not prove sanitizer support. This page adds no compiler installer.", gcc=code_gcc, variable=code_cc_var, cc=code_cc) }}</p></section>
+{# A compiled language's part, C's or C++'s (a course has one): the same two paragraphs
+   with the language's own names. What the check reports is the [requires] entry (gcc,
+   gxx); the learner's own runs use the compiler the variable names (CC, CXX), else the
+   machine's cc or c++ (tutor.compiled). #}
+{% for language in languages if language.key in ('c', 'cpp') %}
+{% set cxx = language.key == 'cpp' %}
+<section id="{{ language.key }}"><h2>{{ _("%(language)s: existing setup", language=language.title) }}</h2>
+{% set c_link %}<a href="{{ back }}#course-needs">{{ _("the existing %(language)s compiler settings", language=language.title) }}</a>{% endset %}
+<p>{{ _("Use %(link)s for versions, flags and headers. %(language)s validation stays in a container. Native Windows %(language)s tests are unsupported; use WSL or the container.", link=c_link, language=language.title) }}</p>
+{% set code_gcc %}<code>{{ language.toolchain }}</code>{% endset %}{% set code_cc_var %}<code>{{ "CXX" if cxx else "CC" }}</code>{% endset %}{% set code_cc %}<code>{{ "c++" if cxx else "cc" }}</code>{% endset %}
+<p>{{ _("The environment check reports %(gcc)s; host %(language)s tests use %(variable)s or %(cc)s. A found compiler version does not prove sanitizer support. This page adds no compiler installer.", gcc=code_gcc, variable=code_cc_var, cc=code_cc, language=language.title) }}</p></section>
 {% endfor %}
 
 {# Doctor's Docker row links here; this is guidance, never an installer/start command. #}
