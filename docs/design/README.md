@@ -138,7 +138,10 @@ gaps. Each was decided by the owner; change one only with the owner.
   edits would mean re-validating and re-reading material already solved. Decided 2026-10-25.
   (Exception: an exercise that teaches something wrong, as the stripes test did, is fixed.
   Exception, owner 2026-10-29: rule `main` was added to the unsolved week 3-5 batches and
-  the examples; the solved week 1-2 batch keeps `standalone` unset.)
+  the examples; the solved week 1-2 batch keeps `standalone` unset.
+  Exception, owner 2026-12-07: rule `ex` applies to every exercise validated again; an
+  older one whose Example is not what its reference prints becomes INVALID, since its
+  question shows the learner a wrong output: the first exception's case.)
 - No LLM judges whether an exercise is valid; only the deterministic validator does (see
   "Exercise validation"). LLM feedback on the learner's answers (hints, rubric feedback) is
   a different thing and allowed.
