@@ -770,8 +770,29 @@ themselves, so a cheap layer comes first and a stronger one later.
     model answers for g++ under the unchanged prompt is not measured, these are the two
     answers the code takes); accepting `gxx` from the candidates adds C++, as accepting
     `gcc` adds C, and with both ticked the course becomes a C++ one; the host setup page
-    has C's part for C++ (`gxx`, `CXX`, `c++`). Still to do: the first run with a real
-    model, which is also the regression set's first.
+    has C's part for C++ (`gxx`, `CXX`, `c++`). First runs with real models
+    (2026-12-07), on a course made from the synthetic lectures (generate deepseek-v4-flash, repairs from the second deepseek-v4-pro, oracle
+    claude-sonnet-5-5), the regression set's ten items, one run each. `cpp-v1`: 9 saved,
+    1 discarded (a class exercise, one mutant alive after three repairs); 2 first drafts
+    VALID, 6 failed rule 1, 1 rule 2, 1 rule 3; 625,719 tokens. Read, the six rule-1
+    drafts were not one fault: expected values wrong in the tests of four (the spaces of a
+    padded line counted by hand; every line of a 300-value input worked out by a formula
+    of the test's own, wrong twice; a tie that was none), a reference that left the
+    question in four (a return value against its own comment, a `pop` that was `const`,
+    an "error: " before the message asked for, a forbidden call), and once a driver that
+    reads a character with `>>` and so cannot be given a space. No draft failed to parse
+    and none was stopped by g++. A paragraph was then added to C++'s `test_data` part
+    alone (`prompt_parts/cpp.py`; C's words stay C's object): a padded line's expected
+    text is written with the question's widths in an f-string, and a test on a large
+    input checks what needs no simulation. `cpp-v2`, same set and models: 10 saved, 5
+    first drafts VALID, 487,270 tokens. What that shows, with one sample per item: the
+    padded-line item's first draft built its expected lines with an f-string and was
+    VALID (it had failed rule 1 twice); the large-input sentence was not followed (the
+    class item's test again checked every line of a 50-value input, this time correctly).
+    The other changes between the runs are not attributed to the paragraph: two items it
+    does not bear on passed at once, and two others took more rounds. Not read by a real
+    model yet: the judge's, the hints' and the held-out writer's C++ prompts; nobody has
+    read the generated exercises for their teaching.
   - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
     differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
     test with JUnit, which bears on whether tests stay pytest.

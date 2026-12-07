@@ -12,8 +12,11 @@
   reads the C++ sources. Two hand-written examples
   (`examples/station-*-cpp`) and a regression set of ten plan items
   (`examples/regression/cpp-workshop.json`) come with it. The generation pipeline, the
-  hints, the teaching judge and the held-out writer have C++ prompts of their own, tested
-  with a stand-in model only: no real model has read them yet.
+  hints, the teaching judge and the held-out writer have C++ prompts of their own. The
+  regression set ran twice with real models (9 of 10, then 10 of 10 VALID, the second
+  after a paragraph on padded lines and large inputs was added to the generate prompt);
+  the judge's, the hints' and the held-out writer's prompts are tested with a stand-in
+  model only.
 - **Synthetic C++ lectures.** `examples/lectures/cpp-workshop` holds three weeks of C++
   (streams and strings, vectors and algorithms, classes and memory), written for the
   repository; a test compiles and runs every program in them against the output shown.

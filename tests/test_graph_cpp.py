@@ -287,6 +287,19 @@ def test_the_cpp_system_prompt_is_the_template_filled_with_cpps_parts():
     assert set(prompts.cpp.SPEC_PARTS) == set(prompts.c.SPEC_PARTS)
 
 
+def test_cpp_alone_is_told_how_to_state_a_padded_line_and_a_large_input():
+    """The paragraph added after the regression set's first run (2026-12-07): C++'s system
+    prompt has it whole, the f-string's braces untouched by the template's filling, and
+    what a C course sends does not."""
+    cpp = prompts.system_prompt("", language="cpp")
+    assert "Two kinds of expected value go wrong when written out" in cpp
+    assert """(f"{'rope':<10}{12.5:>8.2f}")""" in cpp
+    assert "stays small enough to work out by hand." in cpp
+    # C's own words still open the part, so the two languages share them.
+    assert "Test data must break the regularities a bug relies on" in cpp
+    assert "Two kinds of expected value" not in prompts.system_prompt("", language="c")
+
+
 def test_what_cpp_prompts_send_from_outside_is_marked_as_material():
     """As every new prompt does: the lecture, the previous answer, the validator's report,
     and what the oracle and plan models are sent, between tags the system prompt names."""

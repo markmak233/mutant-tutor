@@ -100,7 +100,17 @@ A whole program (file interface) has its main in student.cpp and reads what the
   a mutant whose only fault is reading uninitialised memory or relying on unspecified
   behaviour (the order std::sort leaves equal elements in, for one), which no test catches
   every time.""",
-    "test_data": c_parts.SPEC_PARTS["test_data"],
+    # C's words, then two kinds of expected value the set's first run got wrong (2026-12-07,
+    # batch cpp-v1): a padded line written with hand-counted spaces, and every line of a
+    # large input worked out by a formula of the test's own. The template already asks for
+    # expected values worked out by hand on small data; this names where that slips.
+    "test_data": c_parts.SPEC_PARTS["test_data"] + """
+Two kinds of expected value go wrong when written out: a line padded to a column width,
+and the lines of a large input. For a padded line, write the expected text in the test
+with the question's own widths (f"{'rope':<10}{12.5:>8.2f}"), never as a literal whose
+spaces you counted. For a test on a large input, check what needs no simulation of the
+program: its exit status, how many lines it prints, its last line; the test that checks
+every line stays small enough to work out by hand.""",
     "how": """\
 Making "how" testable, not only the output: check the exit status and what goes to
 standard error; run an exercise that uses `new` with `leaks=True`; give the largest input

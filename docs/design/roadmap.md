@@ -424,8 +424,9 @@ The phases in order, the backlog and what is deferred. Part of the design record
    generated again when its prompts change (its baseline run is still to be made).
    C++ (owner, 2026-12-06): designed against synthetic lectures, as no course of the
    owner's teaches it; validation, generation and the learner's side are built and a
-   course can declare it (2026-12-07); no real model has read its prompts, and its
-   regression set has not been run (execution.md, "Languages in the plan").
+   course can declare it (2026-12-07); its regression set ran twice with real models that
+   day (generation and the oracle; the judge's and the held-out writer's C++ prompts are
+   still unread by one; execution.md, "Languages in the plan").
 
 ## Backlog (decided, not scheduled)
 

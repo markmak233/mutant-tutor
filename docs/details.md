@@ -671,7 +671,9 @@ Phase numbers match `docs/design/roadmap.md`.
   exercise page, attempts, the report, hints with C rules from the compiler and the
   sanitizers, held-out checks of the learner's own code); the first real batch, 5 exercises,
   came out 5 of 5 VALID, 4 of them after one repair round; C++ is built on C's path against
-  synthetic lectures and a course can declare it, with no real batch yet; then Java, when a
+  synthetic lectures and a course can declare it; its regression set of ten items ran
+  twice with real models (2026-12-07: 9, then 10 VALID), no course's batch yet; then
+  Java, when a
   course needs it (the order is in design/execution.md, "Languages in the plan")
 - **7** ✅ Local GUI, built ahead of 6: a web app on the CLI's functions, localhost only;
   solving stays in the IDE. The pages, Open in VS Code, background tasks, generation with
