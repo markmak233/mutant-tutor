@@ -480,8 +480,9 @@ themselves, so a cheap layer comes first and a stronger one later.
       language" (C, and the languages not supported yet, greyed) and a line when the
       lectures compile C; then each language's own settings, Python's packages and tools
       (the rest of [requires], with "Exercises may import") and C's flags and headers
-      (`_language_c.html`, only once C is in the list). A later language adds a row in
-      `tutor.languages.LANGUAGES` and a `_language_<key>.html`. Removing C now takes gcc out
+      (`_language_compiled.html`, only once C is in the list; C++'s part is the same
+      template, 2026-12-07). A later language adds a row in `tutor.languages.LANGUAGES`
+      and a part of its own. Removing C now takes gcc out
       of [requires] too, as it is C's row (it used to stay); accepting gcc from the lectures'
       candidates adds C, with the version typed (an explicit click, so C is still declared,
       not inferred). A pure Python course shows no C settings at all.
@@ -752,6 +753,19 @@ themselves, so a cheap layer comes first and a stronger one later.
     course page's gap, the new-batch page), and names the course's own language; the
     flags proposed from the lectures are read per language (`g++`, `c++` and `clang++`
     lines for C++); `.vscode/c_cpp_properties.json` gets `cppStandard` for a C++ course.
+    Opened (2026-12-07): `languages.SUPPORTED` and `LANGUAGES` hold C++. The Environment
+    page adds, saves and removes it as it does C, with the one settings template for both
+    and notices of C++'s own; while a course has one compiled language the other is not
+    offered, and a request for it is refused. A C++ course may allow headers with no
+    suffix (`filesystem`) or `.hpp`. In `[requires]`, `g++`, `c++` and `clang++` are
+    told to be written `gxx`, and `cmake` is refused as a build tool no exercise is built
+    with. Doctor's C++ part is C's three conditions under C++'s names (the gcc 12
+    AddressSanitizer row reads `gxx`), with `station-rain-summary-cpp` as its smoke
+    example. The batch page's note that the judge's prompt is unchecked shows for C++
+    too. A course declaring C++ goes from a plan to a saved exercise with a stand-in
+    model, validated by g++ in the container (`pytest -m docker`). Still to do: the host
+    setup page, g++ among the requirements read from lectures, and the first run with a
+    real model.
   - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
     differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
     test with JUnit, which bears on whether tests stay pytest.

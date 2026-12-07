@@ -111,7 +111,7 @@ def declarations(course: Course) -> list[Row]:
     problems = [*languages.problems(course.data),
                 *envcheck.requires_problems(course.ws.effective_requires, allow_bounds=True)]
     return [Row("FAIL", problem,
-                "this tool generates Python and C exercises only; remove it from "
+                "this tool generates Python, C and C++ exercises only; remove it from "
                 "workspace.toml or wait for support" if "not supported yet" in problem else
                 "correct the declaration on the Environment page, step 1")
             for problem in dict.fromkeys(problems)]

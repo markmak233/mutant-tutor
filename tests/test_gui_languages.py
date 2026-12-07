@@ -11,7 +11,6 @@ import pytest
 
 pytest.importorskip("flask")  # the `gui` extra
 
-from tutor import languages  # noqa: E402
 from tutor.doctor_rows import Row  # noqa: E402
 from tutor.gui import courses, doctor_page, environment, languages_page, tasks  # noqa: E402
 from tutor.gui.app import create_app  # noqa: E402
@@ -113,7 +112,101 @@ def test_adding_c_from_the_list_uses_the_lectures_flags_and_shows_its_settings(r
     assert "C: compiler settings" in text and 'value="-Wall -std=c99"' in text
     assert '<option value="c">' not in text  # added already: no form, the others named
     assert 'name="language"' not in text.split("C: compiler settings")[0].split(
-        "Save the versions")[1] and "Not supported yet: assembly, C#, C++" in text
+        "Save the versions")[1] and "Not supported yet: assembly, C#, Go" in text
+
+
+CPP_PAGES = [cache.Entry(1, None, "text", "h1", "Build it:\ng++ -std=c++17 -Wall rain.cpp"),
+             cache.Entry(2, None, "text", "h2", "g++ -Wall -std=c++17 -o words words.cpp")]
+
+
+@pytest.fixture
+def cpp_root(root):
+    """The course with lectures that compile C++ in place of C."""
+    _write(root / "cdemo" / "cache" / "lectures" / "lecture02.html.md",
+           cache.render("lecture02.html", CPP_PAGES))
+    return root
+
+
+def test_adding_cpp_writes_its_table_gxx_and_the_editors_cpp_standard(cpp_root, course):
+    """C++ goes in as C does, under its own names: [languages.cpp] with the flags of the
+    lectures' g++ lines, gxx (not gcc: the image's g++ brings it) and cppStandard."""
+    client = _browser(cpp_root)
+    before = _page(client)
+    assert '<option value="cpp">C++</option>' in before
+    assert ("The lectures compile C++: 2 of 2 compile lines, e.g. lecture02.html p.1: "
+            "<code>g++ -std=c++17 -Wall rain.cpp") in before
+    assert "The lectures compile C:" not in before  # a g++ line is not a C compile line
+
+    response = post(client, "/c/cdemo/environment/languages/add", {"language": "cpp"})
+
+    assert response.status_code == 303 and "notice=language-added-cpp" in response.location
+    data = _data(course)
+    assert data["languages"] == {"cpp": {"flags": ["-std=c++17", "-Wall"]}}
+    assert data["requires"] == {"python": "3.11", "gxx": "14"}
+    editor = json.loads((course.workspace.root / ".vscode" / "c_cpp_properties.json")
+                        .read_text(encoding="utf-8"))["configurations"][0]
+    assert editor["cppStandard"] == "c++17"
+    text = _page(client, response.location)
+    assert "C++ added: [languages.cpp]" in text
+    assert "<strong>C++</strong> <span class=\"muted\">gxx</span>" in text
+    assert 'name="version:gxx" value="14"' in text
+    assert "C++: compiler settings" in text and 'value="-std=c++17 -Wall"' in text
+    assert "with g++ in its image" in text and "Save C++&#39;s settings" in text
+    assert '<option value="c">' not in text  # one compiled language: C is not offered now
+
+
+def test_cpp_settings_take_headers_without_a_suffix_and_removing_takes_all(cpp_root, course):
+    client = _browser(cpp_root)
+    post(client, "/c/cdemo/environment/languages/add", {"language": "cpp"})
+
+    form = {"c": "on", "language": "cpp", "flags": "-std=c++20 -Wall",
+            "headers": "filesystem sys/stat.h"}
+    response = post(client, "/c/cdemo/environment/language", form)
+    assert response.status_code == 303 and "notice=language-saved-cpp" in response.location
+    data = _data(course)
+    assert data["languages"] == {"cpp": {"flags": ["-std=c++20", "-Wall"]}}
+    assert data["safety"] == {"allow_headers": ["filesystem", "sys/stat.h"]}
+
+    refused = post(client, "/c/cdemo/environment/language", {**form, "headers": "../x"})
+    assert refused.status_code == 400
+    assert "../x is not a header name such as filesystem" in refused.get_data(as_text=True)
+
+    response = post(client, "/c/cdemo/environment/languages/remove", {"language": "cpp"})
+    assert "notice=language-removed-cpp" in response.location
+    data = _data(course)
+    assert "languages" not in data and "safety" not in data
+    assert data["requires"] == {"python": "3.11"}
+    assert not (course.workspace.root / ".vscode" / "c_cpp_properties.json").exists()
+
+
+def test_a_cpp_course_accepting_gcc_from_the_lectures_stays_a_cpp_course(cpp_root, course):
+    """Accepting gcc adds C to a course with no compiled language; a C++ course only gets
+    the row, beside its gxx."""
+    client = _browser(cpp_root)
+    post(client, "/c/cdemo/environment/languages/add", {"language": "cpp"})
+
+    # Read again, as each request does: `course` was loaded before C++ was added.
+    now = courses.get_course(cpp_root, "cdemo")
+    with create_app(cpp_root, TOKEN).test_request_context():
+        assert environment.accept(now, {"gcc": "14"}) == []
+
+    data = _data(course)
+    assert list(data["languages"]) == ["cpp"]
+    assert data["requires"] == {"python": "3.11", "gxx": "14", "gcc": "14"}
+
+
+def test_a_course_with_c_is_not_given_cpp_as_well(root, course):
+    """One compiled language a course: the page does not offer the other, and a request
+    for it (an old page, a typed address) changes nothing."""
+    client = _browser(root)
+    post(client, "/c/cdemo/environment/languages/add", {"language": "c"})
+    before = (course.workspace.root / "workspace.toml").read_text(encoding="utf-8")
+
+    response = post(client, "/c/cdemo/environment/languages/add", {"language": "cpp"})
+
+    assert response.status_code == 400
+    assert "remove C before adding C++" in response.get_data(as_text=True)
+    assert (course.workspace.root / "workspace.toml").read_text(encoding="utf-8") == before
 
 
 def test_a_language_that_cannot_be_added_is_refused(root, course):
@@ -203,22 +296,21 @@ def test_a_c_course_cannot_choose_the_host(root, course):
 
 
 def test_the_container_rule_names_the_courses_own_compiled_language(root, course,
-                                                                   monkeypatch):
-    """The rule is every compiled language's, not C's alone: with C++ accepted (as it will
-    be once a course can declare it), a C++ course is refused the host in its own name, by
-    the save, on the course page and on the new-batch page. The Environment page itself
-    cannot list C++ yet, so its own sentence is checked when it can."""
-    monkeypatch.setattr(languages, "SUPPORTED", ("c", "cpp"))
+                                                                   ):
+    """The rule is every compiled language's, not C's alone: a C++ course is refused the
+    host in its own name, on the Environment page, the course page and the new-batch
+    page."""
     path = root / "cdemo" / "workspace.toml"
     path.write_text(TOML + '\n[languages.cpp]\nflags = ["-std=c++17", "-Wall"]\n',
                     encoding="utf-8")
     client = _browser(root)
 
     assert environment.compiled_without_container(course).title == "C++"
-    with create_app(root, TOKEN).test_request_context():
-        [problem] = environment.save_runner(course, "host", True)
-    assert problem.startswith("A C++ course's tests run only in a container: a static check "
-                              "cannot bound what C++ code does")
+    text = _page(client)
+    assert 'value="host" disabled' in text and "not for a C++ course" in text
+    response = post(client, "/c/cdemo/environment/runner", {"runner": "host", "understood": "on"})
+    assert response.status_code == 400
+    assert "A C++ course&#39;s tests run only in a container" in response.get_data(as_text=True)
     assert "isolation" not in _data(course)
     assert "A C++ course&#39;s tests run only in a container" in _page(client, "/c/cdemo/")
     refused = post(client, "/c/cdemo/new-batch", {"label": "w1", "mode": "learn"})

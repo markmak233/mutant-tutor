@@ -4,9 +4,9 @@ valid there, built by the image's g++ with the sanitizers on.
 Needs Docker running, so plain `pytest` leaves these out: `pytest -m docker`. The first run
 builds an image with g++ (about a minute) and later runs reuse it.
 
-The course names its compiler in [requires] as `gxx` and declares no [languages.cpp]: a
-course cannot declare C++ until generation exists (docs/design/execution.md), and the
-validator needs no declaration, only the exercise's metadata.
+The course is a C++ course as the Environment page writes one: [languages.cpp] with its
+flags, and the compiler in [requires] as `gxx`. The validator itself needs no declaration,
+only the exercise's metadata; generation takes the course's language from the declaration.
 """
 
 import shutil
@@ -34,7 +34,8 @@ def course(tmp_path_factory) -> Path:
     root = tmp_path_factory.mktemp("cpp-course")
     (root / "workspace.toml").write_text(
         'course = "dockertest-cpp"\n[requires]\npython = "3.11"\ngxx = "14"\n'
-        '[isolation]\nrunner = "container"\n', encoding="utf-8")
+        '[isolation]\nrunner = "container"\n'
+        '[languages.cpp]\nflags = ["-std=c++17", "-Wall"]\n', encoding="utf-8")
     build(Workspace(root=root, course="dockertest-cpp", requires=REQUIRES,
                     lecture_dir=root / "l"), say=lambda text: None)
     return root
@@ -103,11 +104,63 @@ def test_a_generated_cpp_item_is_validated_in_the_container_and_saved(course):
     assert containers_left() == ""
 
 
+def test_a_course_declaring_cpp_goes_from_a_plan_to_a_saved_exercise(course):
+    """The whole path for a course that declares C++, nothing naming the language but its
+    workspace.toml: the command's own check lets it start, the plan model's items are C++
+    items, and the draft is validated by g++ in the container and saved. The model is a
+    stand-in answering by what it is asked for."""
+    pytest.importorskip("langgraph")
+    import json
+
+    from test_graph_cpp import ITEM, class_draft, cpp_course
+
+    from tutor.graph import batch
+    from tutor.graph.__main__ import _check_language
+    from tutor.graph.build import build_item
+    from tutor.graph.languages import course_language, profile_of
+    from tutor.graph.nodes import Deps
+    from tutor.llm import LLMConfig, Reply
+
+    cpp_course(course)  # the cached lecture the plan and the item read
+    _check_language(course)  # a C++ course on the container: nothing to refuse
+    language = course_language(course)
+    assert language == "cpp"
+    item = ITEM.model_copy(update={"id": "recent-readings-planned"})
+    # The draft under the planned item's id (an id of its own: another test of this
+    # course saves the example's).
+    draft = class_draft()
+    draft["metadata"]["id"] = item.id
+    replies = {"plan": json.dumps({"items": [{**item.model_dump(), "reason": "a gap"}]}),
+               "generate": json.dumps(draft)}
+    asked = []
+
+    def model(config, messages, *, purpose, response_schema, **rest):
+        asked.append((purpose, response_schema))
+        # Anything else (a repair) means the draft was refused: show what it was told.
+        assert purpose in replies, f"{purpose}: {messages[-1]['content'][-3000:]}"
+        return Reply(replies[purpose], 1000, 500, 0.1, None)
+
+    d = Deps(workspace=course, batch_dir=course / "batches" / "2026-12-07_p5-cpp1",
+             config=LLMConfig("m", "glm", "http://x/v1", "m"), chat=model, language=language)
+
+    planned = batch.plan_batch({"lectures": ["week3"], "count": 1}, d)
+    assert planned["plan_problems"] == [] and planned["plan"][0]["framework"] == "cpp"
+    assert asked[0] == ("plan", profile_of(course).plan_schema)
+
+    chosen = profile_of(course).plan_item.model_validate(planned["plan"][0])
+    final = build_item(d).invoke({"item": chosen})
+
+    assert final["outcome"] == "saved", final.get("failure")
+    saved = d.batch_dir / "exercises" / "recent-readings-planned"
+    assert (saved / "student.cpp").is_file() and (saved / "driver.cpp").is_file()
+    assert containers_left() == ""
+
+
 def test_tutor_test_runs_a_cpp_exercise_in_the_course_image(course, tmp_path, capsys):
     """The learner's command on a C++ exercise: the skeleton fails its tests and the attempt
-    keeps a .cpp snapshot; the finished file passes. The course here declares C++ (the
-    command asks for the declaration, which no page can write yet) and has the same name and
-    [requires] as the fixture's, so it runs in the image built above."""
+    keeps a .cpp snapshot; the finished file passes. The course here is a copy of the
+    fixture's workspace.toml (the command asks for its [languages.cpp]), so it runs in the
+    image built above."""
     import json
 
     from tutor.test_command import main
@@ -116,8 +169,7 @@ def test_tutor_test_runs_a_cpp_exercise_in_the_course_image(course, tmp_path, ca
     exercise = root / "batches" / "b" / "exercises" / "rain"
     shutil.copytree(EXAMPLES / "station-rain-summary-cpp" / "exercise", exercise)
     (root / "workspace.toml").write_text(
-        (course / "workspace.toml").read_text(encoding="utf-8") + "[languages.cpp]\n",
-        encoding="utf-8")
+        (course / "workspace.toml").read_text(encoding="utf-8"), encoding="utf-8")
     skeleton = (exercise / "student.cpp").read_bytes()
 
     assert main([str(exercise)]) == 1

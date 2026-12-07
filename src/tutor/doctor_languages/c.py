@@ -1,4 +1,5 @@
-"""C-specific ASan machine warning, host practice limits and container-only validation."""
+"""C's ASan machine warning, host practice limits and container-only validation; C++'s part
+(doctor_languages/cpp.py) is the same three, made here for its own compiler and name."""
 
 from __future__ import annotations
 
@@ -19,14 +20,17 @@ HANGING_GCC = "12"
 DOCKER_TIMEOUT_S = 60  # one `cat` in an existing image; a sleeping Docker VM wakes first
 
 
-def machine_checks(run: Callable, course=None) -> list[Row]:
+def machine_checks(run: Callable, course=None, toolchain: str = "gcc", title: str = "C"
+                   ) -> list[Row]:
     """Whether gcc 12's AddressSanitizer can hang here: only a course whose [requires] gcc
     is 12 can be affected, and the kernel that counts is the one its tests run on. With the
     container that is Docker's (a VM on macOS and Windows, which the host cannot read), so
-    the value is read through Docker in the course's own image; on the host, from /proc."""
+    the value is read through Docker in the course's own image; on the host, from /proc.
+    For C++ the entry read is `gxx` (`toolchain`) and the rows say C++ (`title`): g++ 12 is
+    gcc 12, with the same sanitizer library."""
     if course is None or course.ws is None:
         return []  # no course: nothing says which gcc its C would use
-    gcc = course.ws.effective_requires.get("gcc")
+    gcc = course.ws.effective_requires.get(toolchain)
     if gcc is None or gcc.split(".")[0] != HANGING_GCC:
         return []  # gcc 14 (the default since 2026-11-16) does not hang at any value
     if course.runner == "container":
@@ -36,15 +40,17 @@ def machine_checks(run: Callable, course=None) -> list[Row]:
     else:
         return []  # host C elsewhere: Windows runs none (platform_problem), macOS has clang
     if bits is None:
-        return [Row("SKIP", f"C AddressSanitizer: mmap_rnd_bits is unavailable ({unread})")]
+        return [Row("SKIP",
+                    f"{title} AddressSanitizer: mmap_rnd_bits is unavailable ({unread})")]
     if bits > SAFE_BITS:
-        fix = 'set gcc = "14" in workspace.toml [requires]'
+        fix = f'set {toolchain} = "14" in workspace.toml [requires]'
         fix += (", then build the test image again" if course.runner == "container" else
                 f" and install it; or sudo sysctl -w vm.mmap_rnd_bits={SAFE_BITS} (reduces "
                 "address randomisation until the next restart)")
-        return [Row("WARN", f"C AddressSanitizer may hang: gcc 12 with mmap_rnd_bits = {bits}",
+        return [Row("WARN",
+                    f"{title} AddressSanitizer may hang: gcc 12 with mmap_rnd_bits = {bits}",
                     fix + ' (docs/design/execution.md, "C")')]
-    return [Row("OK", f"C AddressSanitizer: mmap_rnd_bits = {bits}")]
+    return [Row("OK", f"{title} AddressSanitizer: mmap_rnd_bits = {bits}")]
 
 
 def _bits_on_host() -> tuple[int | None, str]:
@@ -80,10 +86,10 @@ def _bits_in_image(course, run: Callable) -> tuple[int | None, str]:
         return None, "the image printed no number"
 
 
-def platform_problem(platform: str, runner: str | None) -> str | None:
+def platform_problem(platform: str, runner: str | None, title: str = "C") -> str | None:
     """Only host student tests are restricted here; validation has its own policy."""
     if platform == "win32" and runner != "container":
-        return 'C runs in WSL or in the container (docs/design/execution.md, "C")'
+        return f'{title} runs in WSL or in the container (docs/design/execution.md, "C")'
     return None
 
 

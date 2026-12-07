@@ -1,0 +1,27 @@
+{# A compiled language's settings on the Environment page, shown once C or C++ is in the
+   language list (languages_page.language_view, owner 2026-11-07): [languages.<key>] flags
+   and [safety] allow_headers. The flags start as the course's, else as the lectures'
+   compile lines show them (gcc's for C, g++'s for C++). A course has one compiled language,
+   so the page has one such part. Saving keeps the language (the hidden "c", named before
+   there was a second one; "language" says which); removing it is the language list's button.
+   Text through _() and {% trans %} (gui/i18n.py); the language's and compiler's names,
+   flags, header names and the lectures' lines stay as they are. #}
+{% set lv = language %}
+{# What was typed comes back only into its own language's form. #}
+{% set tl = typed_language if typed_language and typed_language.get("language", "c") == lv.key else {} %}
+<h3>{{ _("%(language)s: compiler settings", language=lv.title) }}</h3>
+<form method="post" action="{{ url_for('save_language', name=course.folder) }}" class="form">
+  <input type="hidden" name="c" value="on">
+  <input type="hidden" name="language" value="{{ lv.key }}">
+  <p class="muted">{{ _("Exercises in %(language)s are tested by pytest, compiled with AddressSanitizer and UndefinedBehaviorSanitizer, and validated only in a container (step 3), with %(compiler)s in its image.", language=lv.title, compiler=lv.compiler) }}</p>
+  <label class="field">{{ _("Compiler flags") }}
+    <span class="muted">{% if lv.suggestion %}{% set code_flags %}<code>{{ lv.suggestion.flags | join(" ") }}</code>{% endset %}{% set code_line %}<code>{{ lv.suggestion.line }}</code>{% endset %}{% trans count=lv.suggestion.lines, flags=code_flags, n=lv.suggestion.count, lecture=lv.suggestion.lecture, page=lv.suggestion.page, line=code_line %}the lectures compile with {{ flags }} ({{ n }} of {{ count }} compile line; {{ lecture }} {{ page }}: {{ line }}){% pluralize %}the lectures compile with {{ flags }} ({{ n }} of {{ count }} compile lines; {{ lecture }} {{ page }}: {{ line }}){% endtrans %}{% else %}{% set code_default %}<code>{{ lv.default_flags }}</code>{% endset %}{{ _("no compile line with flags in the lectures; without any, %(language)s exercises use %(flags)s", language=lv.title, flags=code_default) }}{% endif %}</span>
+    <input type="text" name="flags" value="{{ tl.flags if tl else lv.flags }}" autocomplete="off" spellcheck="false">
+  </label>
+  <label class="field">{{ _("Other headers exercises may include") }}
+    {# The examples are each language's own: C's headers end in .h, C++'s have no suffix. #}
+    <span class="muted">{% if lv.key == "cpp" %}{{ _("besides the C++ standard library's (iostream, string, vector, algorithm, ...), separated by spaces; e.g. filesystem") }}{% else %}{{ _("besides the C standard library's (stdio.h, stdlib.h, string.h, math.h, ...), separated by spaces; e.g. unistd.h for getopt") }}{% endif %}</span>
+    <input type="text" name="headers" value="{{ tl.headers if tl else lv.headers }}" autocomplete="off" spellcheck="false" placeholder="{{ _('none') }}">
+  </label>
+  <div class="actions"><button type="submit" class="primary">{{ _("Save %(language)s's settings", language=lv.title) }}</button></div>
+</form>

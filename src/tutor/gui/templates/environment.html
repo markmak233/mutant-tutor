@@ -98,7 +98,7 @@
 {# The course's languages (languages_page.languages_view, owner 2026-11-07): one list, Python
    first (the tests are pytest, so it cannot be removed), each row its [requires] version.
    Adding or removing a language is a button here; each language's own settings follow the
-   list, one part each (Python's packages and tools; _language_<key>.html for the others),
+   list, one part each (Python's packages and tools; _language_compiled.html for C or C++),
    so a later language adds a row in tutor.languages and a part, not a new layout. #}
 {% set ls = languages %}
 <h3>{{ _("Languages") }}</h3>
@@ -131,7 +131,8 @@
 {% else %}
 <p class="muted">{{ _("Not supported yet: %(names)s.", names=ls.not_yet | join(", ")) }}</p>
 {% endif %}
-{% if ls.hint %}{% set code_line %}<code>{{ ls.hint.line }}</code>{% endset %}<p class="muted">{% trans count=ls.hint.lines, n=ls.hint.count, lecture=ls.hint.lecture, page=ls.hint.page, line=code_line %}The lectures compile C: {{ n }} of {{ count }} compile line, e.g. {{ lecture }} {{ page }}: {{ line }}. Add C if the exercises should be in C.{% pluralize %}The lectures compile C: {{ n }} of {{ count }} compile lines, e.g. {{ lecture }} {{ page }}: {{ line }}. Add C if the exercises should be in C.{% endtrans %}</p>{% endif %}
+{# Why a language may be the course's: the lectures' own compile lines, one note a language. #}
+{% for lang, hint in ls.hints %}{% set code_line %}<code>{{ hint.line }}</code>{% endset %}<p class="muted">{% trans count=hint.lines, n=hint.count, lecture=hint.lecture, page=hint.page, line=code_line, name=lang.title %}The lectures compile {{ name }}: {{ n }} of {{ count }} compile line, e.g. {{ lecture }} {{ page }}: {{ line }}. Add {{ name }} if the exercises should be in {{ name }}.{% pluralize %}The lectures compile {{ name }}: {{ n }} of {{ count }} compile lines, e.g. {{ lecture }} {{ page }}: {{ line }}. Add {{ name }} if the exercises should be in {{ name }}.{% endtrans %}</p>{% endfor %}
 
 <h3>{{ _("Python: packages and tools") }}</h3>
 <form method="post" action="{{ url_for('save_requires', name=course.folder) }}" class="form">
@@ -180,7 +181,7 @@
 {% endif %}
 
 {# Each added language's own settings, after Python's. #}
-{% for row in ls.rows if row.removable %}{% include "_language_" ~ row.language.key ~ ".html" %}{% endfor %}
+{% for row in ls.rows if row.removable %}{% include "_language_compiled.html" %}{% endfor %}
 </section>
 
 <section class="step">

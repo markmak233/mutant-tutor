@@ -36,6 +36,7 @@ class LanguageDoctor:
 
 # Load parts only after their dataclass exists, avoiding a registry/part import cycle.
 from tutor.doctor_languages.c import DOCTOR as C  # noqa: E402
+from tutor.doctor_languages.cpp import DOCTOR as CPP  # noqa: E402
 from tutor.doctor_languages.python import DOCTOR as PYTHON  # noqa: E402
 
-DOCTORS = {part.key: part for part in (PYTHON, C)}
+DOCTORS = {part.key: part for part in (PYTHON, C, CPP)}

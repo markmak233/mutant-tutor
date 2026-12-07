@@ -111,11 +111,6 @@ def venv_python(course: Course) -> Path:
     return workspace.venv_python(course.workspace.root / ".venv")
 
 
-def is_c_course(course: Course) -> bool:
-    """Whether the course declares C ([languages.c])."""
-    return languages.is_c(_data(course))
-
-
 def compiled_language(course: Course) -> compiled.Compiled | None:
     """The compiled language the course declares (C; C++ once a course can declare it), or
     None: what a static check cannot bound, so its tests run only in a container."""
@@ -516,8 +511,9 @@ def accept(course: Course, chosen: dict[str, str]) -> list[str]:
     checked, problems = check_requires(list(table), list(table.values()), runner(course))
     problems = problems or save_requires(course, checked)
     # gcc is C's toolchain: accepting it adds C to the course's languages (owner,
-    # 2026-11-07), with the version just written.
-    if not problems and "gcc" in chosen and not is_c_course(course):
+    # 2026-11-07), with the version just written. Not for a course with a compiled
+    # language already: a C++ course that lists gcc beside gxx stays a C++ course.
+    if not problems and "gcc" in chosen and not compiled_language(course):
         # Imported here: languages_page imports this module for its [requires] rules.
         from tutor.gui import languages_page
 

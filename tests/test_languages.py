@@ -12,26 +12,31 @@ from tutor.materials import cache
 
 
 def test_python_needs_nothing_declared_and_c_is_a_table_of_its_own():
-    assert languages.declared({}) == [] and not languages.is_c({})
+    assert languages.declared({}) == [] and languages.compiled_language({}) is None
     data = {"languages": {"c": {"flags": ["-Wall", "-std=c99"]}}}
-    assert languages.declared(data) == ["c"] and languages.is_c(data)
+    assert languages.declared(data) == ["c"] and languages.compiled_language(data).key == "c"
     assert languages.problems(data) == []
 
 
-def test_the_compiled_language_is_the_supported_one_the_course_declares(monkeypatch):
-    """What holds for any compiled language (tests only in a container) asks this. C++ is
-    not open to a course yet, so its table names no language here until it is."""
+def test_the_compiled_language_is_the_supported_one_the_course_declares():
+    """What holds for any compiled language (tests only in a container) asks this; a
+    language not supported is none, whatever its table says."""
     assert languages.compiled_language({}) is None
     assert languages.compiled_language({"languages": {"c": {}}}).title == "C"
-    assert languages.compiled_language({"languages": {"cpp": {}}}) is None
-
-    monkeypatch.setattr(languages, "SUPPORTED", ("c", "cpp"))
     assert languages.compiled_language({"languages": {"cpp": {}}}).compiler == "c++"
+    assert languages.compiled_language({"languages": {"rust": {}}}) is None
 
 
-def test_a_course_declaring_two_compiled_languages_is_told_to_keep_one(monkeypatch):
+def test_cpp_is_a_course_language_with_gxx_as_its_requires_name():
+    data = {"languages": {"cpp": {"flags": ["-std=c++17", "-Wall"]}}}
+    assert languages.problems(data) == []
+    assert [found.key for found in languages.course_languages(data)] == ["python", "cpp"]
+    assert (languages.CPP.toolchain, languages.CPP.default_version) == ("gxx", "14")
+    assert "C++" not in languages.not_supported_yet()
+
+
+def test_a_course_declaring_two_compiled_languages_is_told_to_keep_one():
     """Generation reads one language a course; the second would be passed over silently."""
-    monkeypatch.setattr(languages, "SUPPORTED", ("c", "cpp"))
     both = {"languages": {"cpp": {"flags": ["-std=c++17"]}, "c": {"flags": ["-Wall"]}}}
 
     [problem] = languages.problems(both)
@@ -43,7 +48,8 @@ def test_a_course_declaring_two_compiled_languages_is_told_to_keep_one(monkeypat
 
 
 @pytest.mark.parametrize(("languages_table", "says"), [
-    ({"rust": {}}, "[languages.rust]: rust is not supported yet (exercises can be in Python or C)"),
+    ({"rust": {}},
+     "[languages.rust]: rust is not supported yet (exercises can be in Python, C or C++)"),
     ({"c": {"compiler": "clang"}}, "[languages.c]: unknown key compiler (known: flags)"),
     ({"c": {"flags": "-Wall"}}, "[languages.c] flags must be a list of compiler options"),
     ({"c": "yes"}, "[languages.c] must be a table"),
@@ -54,11 +60,20 @@ def test_what_is_wrong_with_languages_is_said(languages_table, says):
     assert len(found) == 1 and found[0].startswith(says)
 
 
-@pytest.mark.parametrize("name", ["javac", "rustc", "g++", "node", "Cargo"])
+def test_the_cpp_compiler_under_another_name_and_a_build_tool_are_told_what_to_write():
+    """g++ would be "not a package name" and cmake a pip package installed for nothing."""
+    [gxx] = requires_problems({"g++": "14"})
+    assert gxx.startswith("[requires] g++: the C++ compiler is written gxx here")
+    [cmake] = requires_problems({"cmake": "3"})
+    assert cmake.startswith("[requires] cmake is a build tool")
+    assert requires_problems({"gxx": "14"}) == []
+
+
+@pytest.mark.parametrize("name", ["javac", "rustc", "node", "Cargo"])
 def test_a_toolchain_of_a_language_not_supported_is_not_taken_for_a_pip_package(name):
-    """g++ would be "not a package name", javac a pip install that fails: neither says why."""
+    """javac would be a pip install that fails, which does not say why."""
     [problem] = requires_problems({name: "1"})
-    assert "not supported yet (exercises can be in Python or C)" in problem
+    assert "not supported yet (exercises can be in Python, C or C++)" in problem
     assert languages.toolchain_problem("pyspark") is None
 
 

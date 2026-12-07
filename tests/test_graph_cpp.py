@@ -18,7 +18,14 @@ import pytest
 from tutor import compiled
 from tutor.graph import prompts
 from tutor.graph.drafts import DraftError, apply_mutant, write_draft
-from tutor.graph.languages import CPP, PROFILES, C, course_language, profile_of_draft
+from tutor.graph.languages import (
+    CPP,
+    PROFILES,
+    C,
+    course_language,
+    profile_of,
+    profile_of_draft,
+)
 from tutor.graph.nodes import Deps
 from tutor.graph.state import (
     CExerciseDraft,
@@ -137,11 +144,11 @@ def test_cpp_has_a_profile_and_models_of_its_own():
         C.batch_plan.model_validate({"items": [{**item, "framework": "cpp"}]})
 
 
-def test_a_course_cannot_be_a_cpp_course_yet(tmp_path):
-    """[languages.cpp] is refused by tutor.languages until a course can declare it, so the
-    pipeline does not take such a course for a C++ one (nor for a C one)."""
+def test_a_course_declaring_cpp_is_a_cpp_course(tmp_path):
+    """[languages.cpp] makes the pipeline plan and draft with C++'s profile."""
     (tmp_path / "workspace.toml").write_text('course = "x"\n[languages.cpp]\n', encoding="utf-8")
-    assert course_language(tmp_path) == "python"
+    assert course_language(tmp_path) == "cpp"
+    assert profile_of(tmp_path).draft is CppExerciseDraft
 
 
 # --- a draft written out ------------------------------------------------------------------
@@ -353,8 +360,9 @@ class FakeModel:
 
 
 def cpp_course(root: Path) -> Path:
-    """A course folder with one cached lecture. It declares no [languages.cpp] (no course
-    can yet): the caller names the language, and the flags are C++'s defaults."""
+    """A course folder with one cached lecture. Where it writes the workspace.toml it
+    declares no [languages.cpp]: these tests name the language to the pipeline themselves,
+    and the flags are C++'s defaults."""
     entries = [cache.Entry(n, f"3.{n}", "text", f"h{n}", f"page {n} text") for n in range(1, 9)]
     cache.save(cache.cache_path(root, root / "lectures" / "week3.html"),
                cache.render("week3.html", entries))

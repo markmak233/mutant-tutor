@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from tutor import project_source
+from tutor import languages, project_source
 from tutor.container import ContainerError
 from tutor.doctor_rows import Row
 from tutor.validation import load_exercise, validate
@@ -25,7 +25,9 @@ def examples_root() -> Path:
 def smoke(course, part, *, validator=None, say=print) -> list[Row]:
     """Restore cwd before deleting the copy, including on validator errors or Ctrl+C."""
     if part.validation_needs_container and course.runner != "container":
-        return [Row("SKIP", f"smoke: {part.key.upper()} is validated only in a container")]
+        # The language by its name ("C++", not its key).
+        title = languages.LANGUAGES[part.key].title
+        return [Row("SKIP", f"smoke: {title} is validated only in a container")]
     source = examples_root() / part.smoke_example
     if not source.is_dir():
         return [Row("SKIP", "smoke: no shipped examples in this installation")]

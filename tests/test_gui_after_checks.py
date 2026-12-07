@@ -139,9 +139,19 @@ def test_the_judge_is_offered_for_a_c_course_and_said_to_be_unchecked(tmp_path, 
     text = page(client)
 
     assert f'action="/c/demo-course/b/{BATCH}/judge"' in text
-    assert "has not been checked against any ratings yet" in text
+    assert ("The judge&#39;s prompt for C exercises has not been checked against any "
+            "ratings yet") in text
     post(client, "judge")
     assert [meta["kind"] for _title, _commands, meta in started] == ["judge"]
+
+
+def test_a_cpp_courses_batch_says_its_judge_is_unchecked_and_a_python_one_does_not(tmp_path):
+    """C++'s judge prompt is its own too, and as unchecked; Python's is the calibrated one."""
+    cpp = make_course(tmp_path / "cpp", WITH_MODELS + "\n[languages.cpp]\n")
+    assert ("The judge&#39;s prompt for C++ exercises has not been checked against any "
+            "ratings yet") in page(browser(cpp))
+    python = make_course(tmp_path / "python", WITH_MODELS)
+    assert "has not been checked against any ratings yet" not in page(browser(python))
 
 
 def test_the_judges_letters_wait_for_the_owners_rating(tmp_path):

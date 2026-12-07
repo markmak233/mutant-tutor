@@ -84,7 +84,7 @@ def register(app: Flask) -> None:
                                                                    after_checks.CHECK),
                                judge_model=after_checks.role_model(course, "judge"),
                                heldout_model=after_checks.role_model(course, "heldout"),
-                               c_course=environment.is_c_course(course))
+                               compiled=environment.compiled_language(course))
 
     @app.get("/c/<name>/b/<batch>/e/<exercise>/")
     def exercise(name: str, batch: str, exercise: str):

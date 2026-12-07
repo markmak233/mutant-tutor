@@ -78,7 +78,8 @@ output happens to be right. C is validated only in a container (`pytest -m docke
 two). Two more are in C++, tested the same way: `station-rain-summary-cpp` (a whole program on
 standard input) and `station-recent-readings-cpp` (a class that owns an array: the learner
 writes its member functions, declared in a given `student.h` and called by a given
-`driver.cpp`). They are validated by hand so far: a course cannot yet generate C++ exercises.
+`driver.cpp`). A course becomes a C++ course on its Environment page ("Add a language");
+no real model has written a C++ exercise yet.
 
 
 ## How exercises are generated

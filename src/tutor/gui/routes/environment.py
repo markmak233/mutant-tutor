@@ -56,6 +56,12 @@ def environment_page(course: courses.Course, problems: list[str], code: int = 20
                            typed_language=typed_language), code
 
 
+def _language_notice(key: str, notice: str) -> str:
+    """The notice's name for language `key`: C's are the names as they were, another
+    language's end in its key ("language-added-cpp"), since each names its own compiler."""
+    return notice if key == "c" else f"{notice}-{key}"
+
+
 def register(app: Flask) -> None:
     """Add this module's routes to `app`; their endpoint names are their function names."""
 
@@ -163,7 +169,8 @@ def register(app: Flask) -> None:
 
     @app.post("/c/<name>/environment/languages")
     def save_language_versions(name: str):
-        """The language list's versions (Python's, gcc for C) into [requires]."""
+        """The language list's versions (Python's, gcc for C, gxx for C++) into
+        [requires]."""
         course = course_or_404(name)
         versions = {k.removeprefix("version:"): v for k, v in request.form.items()
                     if k.startswith("version:")}
@@ -176,35 +183,43 @@ def register(app: Flask) -> None:
     @app.post("/c/<name>/environment/languages/add")
     def add_language(name: str):
         course = course_or_404(name)
-        problems = languages_page.add_language(course, request.form.get("language", ""))
+        key = request.form.get("language", "")
+        problems = languages_page.add_language(course, key)
         if problems:
             return environment_page(course, problems, 400)
-        notice = ("language-saved-own-editor" if workspace.c_editor_config_kept(
-            course.workspace.root) else "language-added")
+        notice = _language_notice(key, "language-saved-own-editor" if
+                                  workspace.c_editor_config_kept(course.workspace.root)
+                                  else "language-added")
         return redirect(url_for("environment_view", name=name) + f"?notice={notice}", code=303)
 
     @app.post("/c/<name>/environment/languages/remove")
     def remove_language(name: str):
         course = course_or_404(name)
-        problems = languages_page.remove_language(course, request.form.get("language", ""))
+        key = request.form.get("language", "")
+        problems = languages_page.remove_language(course, key)
         if problems:
             return environment_page(course, problems, 400)
-        return redirect(url_for("environment_view", name=name) + "?notice=language-removed",
-                        code=303)
+        notice = _language_notice(key, "language-removed")
+        return redirect(url_for("environment_view", name=name) + f"?notice={notice}", code=303)
 
     @app.post("/c/<name>/environment/language")
     def save_language(name: str):
-        """Tick or untick C, with its compiler flags and extra headers (owner, 2026-11-07)."""
+        """Keep (or drop) a compiled language, with its compiler flags and extra headers
+        (owner, 2026-11-07). The form names the language; one without the field is C's, as
+        the form was before C++."""
         course = course_or_404(name)
         form = request.form
-        typed = {"c": form.get("c") == "on", "flags": form.get("flags", ""),
+        key = form.get("language", "c")
+        # "c" is the form's "keep this language" box, named before there was another.
+        typed = {"c": form.get("c") == "on", "language": key, "flags": form.get("flags", ""),
                  "headers": form.get("headers", "")}
-        problems = languages_page.save_language(course, typed["c"], typed["flags"],
+        problems = languages_page.save_language(course, key, typed["c"], typed["flags"],
                                              typed["headers"])
         if problems:
             return environment_page(course, problems, 400, typed_language=typed)
-        notice = ("language-removed" if not typed["c"] else "language-saved-own-editor"
-                  if workspace.c_editor_config_kept(course.workspace.root) else "language-saved")
+        notice = _language_notice(
+            key, "language-removed" if not typed["c"] else "language-saved-own-editor"
+            if workspace.c_editor_config_kept(course.workspace.root) else "language-saved")
         return redirect(url_for("environment_view", name=name) + f"?notice={notice}", code=303)
 
     @app.post("/c/<name>/environment/accept")

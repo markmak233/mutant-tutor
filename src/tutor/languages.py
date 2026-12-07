@@ -6,14 +6,16 @@ own, which only the owner writes (the GUI's Environment page offers it), e.g.
     [languages.c]
     flags = ["-Wall", "-std=c99"]
 
-Supported besides Python: C. A table for any other language, or a [requires] entry naming the
-toolchain of one (javac, rustc, ...), is reported as not supported yet, instead of being taken
-for a pip package and failing later.
+Supported besides Python: C and C++ ([languages.cpp], with the same one key). A table for
+any other language, or a [requires] entry naming the toolchain of one (javac, rustc, ...),
+is reported as not supported yet, instead of being taken for a pip package and failing
+later. The C++ compiler is `gxx` in [requires]: an entry written `g++` is told so, and a
+build tool (cmake) is refused, since the test kit compiles every exercise itself.
 
 A course has one compiled language at most (owner, 2026-12-07): its plan, drafts and
 prompts are one language's (graph/languages.py), so a second table would be passed over
 without a word; `problems` says so instead. compiled_language is that language's record, and
-what holds for any compiled language (tests only in a container) asks it, not `is_c`.
+what holds for any compiled language (tests only in a container) asks it.
 
 suggested_flags reads the course's cached lectures for the compiler command lines they show
 (gcc's for C, g++'s for C++) and proposes their flags, with the line it took them from; no
@@ -35,7 +37,8 @@ from pathlib import Path
 from tutor import compiled
 from tutor.testkit_c import check_flags
 
-SUPPORTED = ("c",)
+SUPPORTED = ("c", "cpp")
+# The keys a compiled language's table may hold: C's and C++'s are the same.
 C_KEYS = frozenset({"flags"})
 # The suffix of each language's code files: student<suffix>, skeleton<suffix>,
 # reference<suffix>, mutants/*<suffix> (validation/exercise.py lays the files out).
@@ -43,25 +46,24 @@ CODE_SUFFIX = {"python": ".py", **{key: found.suffix for key, found in compiled.
 # Toolchains of languages not supported yet, by the name a [requires] entry would give them.
 TOOLCHAINS = {
     "javac": "Java", "maven": "Java", "mvn": "Java", "gradle": "Java",
-    "g++": "C++", "clang++": "C++", "cmake": "C++",
     "rustc": "Rust", "cargo": "Rust", "go": "Go", "ghc": "Haskell", "cabal": "Haskell",
     "node": "JavaScript", "nodejs": "JavaScript", "npm": "JavaScript", "tsc": "TypeScript",
     "dotnet": "C#", "rscript": "R", "octave": "MATLAB/Octave", "matlab": "MATLAB",
     "kotlinc": "Kotlin", "scalac": "Scala", "sbt": "Scala", "swift": "Swift",
     "spim": "assembly", "mars": "assembly", "rars": "assembly",
 }
-_SUPPORTED_TEXT = "exercises can be in Python or C"
+_SUPPORTED_TEXT = "exercises can be in Python, C or C++"
+# [requires] names that are C++'s compiler under another spelling: the table's names are
+# read as package names, where "+" has no place, so the compiler is `gxx` (as conda has it).
+_GXX_SPELLINGS = frozenset({"g++", "clang++", "c++"})
+# Build tools no exercise is built with: the test kit runs the compiler itself.
+_BUILD_TOOLS = frozenset({"cmake"})
 
 
 def declared(data: Mapping) -> list[str]:
     """The languages the parsed workspace.toml declares besides Python, as written."""
     tables = data.get("languages", {})
     return list(tables) if isinstance(tables, dict) else []
-
-
-def is_c(data: Mapping) -> bool:
-    """Whether the course declares C ([languages.c])."""
-    return "c" in declared(data)
 
 
 def compiled_language(data: Mapping) -> compiled.Compiled | None:
@@ -90,7 +92,10 @@ PYTHON = Language("python", "Python", "python", "",
 # validated. Not 12 (bookworm's): its AddressSanitizer hangs on kernels with 32 bits of mmap
 # randomisation, as Docker Desktop's WSL 2 VM has (docs/design/execution.md, "C").
 C = Language("c", "C", "gcc", "14", "the exercises are written in C, compiled by gcc")
-LANGUAGES = {language.key: language for language in (PYTHON, C)}
+# g++ 14 for the same reason: Debian's g++ is its gcc's version, and so is its sanitizer.
+CPP = Language("cpp", "C++", "gxx", "14",
+               "the exercises are written in C++, compiled by g++")
+LANGUAGES = {language.key: language for language in (PYTHON, C, CPP)}
 
 
 def course_languages(data: Mapping) -> list[Language]:
@@ -149,8 +154,14 @@ def problems(data: Mapping) -> list[str]:
 
 
 def toolchain_problem(name: str) -> str | None:
-    """Why a [requires] name is refused, when it is the toolchain of a language not supported
-    yet; None otherwise."""
+    """Why a [requires] name is refused: the toolchain of a language not supported yet, the
+    C++ compiler under a name the table cannot hold, or a build tool; None otherwise."""
+    if name.lower() in _GXX_SPELLINGS:
+        return (f"[requires] {name}: the C++ compiler is written gxx here (a [requires] name "
+                'is read as a package name, which has no "+"), e.g. gxx = "14"')
+    if name.lower() in _BUILD_TOOLS:
+        return (f"[requires] {name} is a build tool, and exercises are not built with one: "
+                "the tests compile each program themselves")
     language = TOOLCHAINS.get(name.lower())
     if language is None:
         return None

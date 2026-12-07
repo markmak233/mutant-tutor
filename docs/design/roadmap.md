@@ -423,8 +423,9 @@ The phases in order, the backlog and what is deferred. Part of the design record
    held-out solutions written by a model, and a fixed regression set of plan items
    generated again when its prompts change (its baseline run is still to be made).
    C++ (owner, 2026-12-06): designed against synthetic lectures, as no course of the
-   owner's teaches it; the lectures are written, its four steps are not started
-   (execution.md, "Languages in the plan").
+   owner's teaches it; validation, generation and the learner's side are built and a
+   course can declare it (2026-12-07); no real model has read its prompts, and its
+   regression set has not been run (execution.md, "Languages in the plan").
 
 ## Backlog (decided, not scheduled)
 

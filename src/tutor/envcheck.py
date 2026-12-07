@@ -131,8 +131,8 @@ def check_workspace(ws: Workspace, *, run: Callable | None = None) -> list[Check
     results = [_check(name, required, ws, run) for name, required in effective.items()]
     if sys.platform == "win32" and ({"pyspark", "hadoop"} & set(effective)):
         results.append(check_winutils(os.environ.get("HADOOP_HOME"), os.environ.get("PATH", "")))
-    # A language not supported yet, or a malformed [languages.c], fails here like a missing
-    # requirement, so the command line and the GUI both say so.
+    # A language not supported yet, or a malformed [languages.c] or [languages.cpp], fails
+    # here like a missing requirement, so the command line and the GUI both say so.
     results += [CheckResult("languages", "supported", None, problem)
                 for problem in languages.problems({"languages": ws.languages})]
     # Known version conflicts on the Python running this (tutor.compat): a companion that

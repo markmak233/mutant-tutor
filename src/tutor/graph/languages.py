@@ -7,9 +7,9 @@ language (graph/prompts.py, from graph/prompt_parts/). Python's profile is the p
 calibrated, and stays byte for byte as it was (tests/test_prompt_pins.py); a new language
 adds a profile and its prompt parts, not a new version of the prompts.
 
-A course's language is what its workspace.toml declares ([languages.c]; tutor.languages);
-every exercise of a C course's batch is C. C++ has a profile, and no course can declare it
-yet (tutor.languages.SUPPORTED): until then only a caller that names the language gets it.
+A course's language is what its workspace.toml declares ([languages.c] or [languages.cpp];
+tutor.languages); every exercise of a C course's batch is C, and of a C++ course's, C++. A
+course has one compiled language.
 """
 
 from __future__ import annotations
@@ -82,9 +82,10 @@ def profile_of_draft(draft: BaseModel) -> Profile:
 
 
 def course_language(workspace: Path) -> str:
-    """The compiled language the course's workspace.toml declares ("c"; "cpp" once a course
-    can declare it), else "python" (also when it cannot be read: the commands that need it
-    read it again and say why)."""
+    """The compiled language the course's workspace.toml declares ("c" or "cpp"), else
+    "python" (also when it cannot be read: the commands that need it read it again and say
+    why). The first, should it declare two: tutor.languages.problems reports that, and
+    doctor and the Environment page show it."""
     try:
         with (workspace / WORKSPACE_FILE).open("rb") as f:
             data = tomllib.load(f)

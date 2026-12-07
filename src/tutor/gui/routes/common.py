@@ -117,6 +117,28 @@ NOTICES = {
                              ".vscode/c_cpp_properties.json (the file before is "
                              "workspace.toml.bak). Check C's settings below; its tests need the "
                              "container and a test image with gcc: steps 3 and 4.")),
+    # The same four for C++ (routes/environment._language_notice), with its own names.
+    "language-saved-cpp": ("ok", N_("Saved in workspace.toml (the file before is "
+                                 "workspace.toml.bak), and VS Code's C++ settings in "
+                                 ".vscode/c_cpp_properties.json. A C++ course's tests need "
+                                 "the container and a test image with g++: steps 3 and 4 "
+                                 "below.")),
+    "language-saved-own-editor-cpp": ("ok", N_("Saved in workspace.toml (the file before is "
+                                            "workspace.toml.bak). "
+                                            ".vscode/c_cpp_properties.json is this course's "
+                                            "own, so it was left as it is: set its "
+                                            "cppStandard to match the flags. A C++ course's "
+                                            "tests need the container and a test image with "
+                                            "g++: steps 3 and 4 below.")),
+    "language-removed-cpp": ("ok", N_("C++ is no longer one of this course's languages, and "
+                                   "gxx is no longer in [requires] (the file before is "
+                                   "workspace.toml.bak).")),
+    "language-added-cpp": ("ok", N_("C++ added: [languages.cpp] with the compiler flags "
+                                 "below, gxx in [requires], and VS Code's C++ settings in "
+                                 ".vscode/c_cpp_properties.json (the file before is "
+                                 "workspace.toml.bak). Check C++'s settings below; its tests "
+                                 "need the container and a test image with g++: steps 3 "
+                                 "and 4.")),
 }
 # What a task that succeeded reports when it goes back to its page (app.return_to).
 NOTICES.update({
