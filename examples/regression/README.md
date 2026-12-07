@@ -14,6 +14,13 @@ Each item has the fields of a plan's item (`id`, `knowledge_point`, `lecture`, `
 `type`, `interface`, `framework`, `notes`, `reason`); `tests/test_regression_set.py` reads
 the file as the pipeline reads a plan and checks that every cited section exists.
 
+An item that changes starts again: runs made before the change say nothing about it. Two
+items of the C++ set were rewritten on 2026-12-07, after its first two runs (`cpp-v1`,
+`cpp-v2`): `longest-word-per-line` asked for a string stream, which the lectures do not
+teach, and now finds a line's words by their positions; `clamp-and-count` asked for a
+function the slide prints whole, and is now `order-and-longest-run`. The other eight are
+as those runs had them.
+
 A run calls real models, so it is started by hand, on a course made for it from the
 workshop's lectures (`../lectures/README.md`, "Using them"), never on a course in use. The
 course's lectures are read into its cache first (the Lectures page does it, or

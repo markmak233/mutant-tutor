@@ -809,9 +809,13 @@ themselves, so a cheap layer comes first and a stronger one later.
     What these have in common: no rule sees them, since they sit in the question's text,
     the hints and comments; and four are what a repair left behind, which changes what the
     validator named and not the example, the hints or the assumptions written for the
-    draft before. The two runs do not differ in this. Two faults are the set's own: one
-    item asks for `std::istringstream`, which no lecture teaches, and one for a function
-    the slide prints whole.
+    draft before. The two runs do not differ in this. Two faults were the set's own: one
+    item asked for `std::istringstream`, which no lecture teaches, and one for a function
+    the slide prints whole. Both items were rewritten the same day (the first finds a
+    line's words by their positions; the second, now `order-and-longest-run`, asks for the
+    longest run of a letter, and says that the letter is never a space, since the driver
+    reads it with `>>`); the two runs above say nothing about the rewritten items, which
+    no model has generated yet.
   - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
     differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
     test with JUnit, which bears on whether tests stay pytest.
