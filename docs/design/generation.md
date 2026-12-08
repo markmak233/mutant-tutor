@@ -388,6 +388,42 @@ Design approved 2026-10-28 (owner):
   course made from handwritten notes: a plan with "p.7-p.9" passed the check and resolved
   to pages 7 to 9; "888" and "p.20" found none.
 - Every generated batch mixes function-level and file-level exercises (see "Exercise interfaces").
+- A Concept written by a call of its own (owner, 2026-12-08; chosen among the three ways
+  left open in validation.md, the entry after Concept). About half of the C++ regression
+  set's exercises had a Concept that gives their own method, against a rule the generate
+  prompt states, and no deterministic check tells such a passage from the lecture's
+  content. So the call that writes the Concept is not shown the exercise: it gets the
+  course pages and, of the plan item, the knowledge point, lecture and slides; not the id
+  (a name of what the exercise does), the notes (what it must check, its edge cases), the
+  type or the interface. Planned order: `retrieve_context -> concept -> generate`, the
+  generate call shown the Concept as material and told not to write one (so its terms
+  and assumptions agree with it; two calls side by side would be faster and could
+  disagree), code putting the section into the question when a round's files are written,
+  so a repair round neither sees nor changes it. Built in steps:
+  1. `graph/concept.py` (2026-12-08), not wired in yet: the system prompt (the Concept
+     rules of the generate prompt without the exercise; every part after the first must
+     come from the slides its heading names), the user message in two parts (the pages,
+     then the knowledge point, both marked as material), the reply as Markdown with no
+     schema, a check of its shape only (starts with "### Why it is needed", no `# ` or
+     `## ` heading, at most `concept_lines` lines that are not blank), one more try when
+     the shape is wrong, then the item stops: no fall back to a Concept written with the
+     exercise. The limit counts written lines since 52 of 180 saved Concepts pass 50
+     counting every line and 8 counting those. The generating role's model writes it, no
+     role of its own. The text is kept beside the item's drafts with a hash of the
+     request, so going on with a stopped batch does not pay again. The lecture's first
+     Concept call goes alone under a gate key of its own: it shares the pages with the
+     generate calls but not the system prompt before them, so each kind fills the cache
+     for itself (not measured).
+  2. To do: a generation setting `concept` (`inline`, as now and the default, every
+     pinned prompt byte for byte; `apart`), the generate prompt's words for `apart`, the
+     section put in by code, the node in the item graph.
+  3. To do: a paid run of the C++ set with `apart` against `cpp-v3`: the Concepts read
+     against each Task, first drafts and rounds, tokens and cached tokens, and what an
+     exercise uses that its Concept does not teach.
+  Known limits: a knowledge point that names a method has it explained (that is the
+  knowledge point, not the exercise); the generate call may move the method into the
+  first hint, which only reading shows; a tool the exercise uses and the Concept lacks is
+  the hints' to give.
 
 ## Hand-calculation exercises
 
