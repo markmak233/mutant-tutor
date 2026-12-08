@@ -440,3 +440,45 @@ def test_a_cpp_draft_that_fails_is_repaired_with_cpps_words(tmp_path, in_contain
     repair = str(model.calls[1][1][1]["content"])
     assert "<validator_report>\nrule 3 (mutants killed) FAIL: 2/3 killed" in repair
     assert "m03_other_words" in repair and "run with leaks=True for a leak" in repair
+
+
+@needs_cxx
+def test_a_cpp_item_with_its_concept_written_apart_is_saved_with_that_concept(
+        tmp_path, in_container):
+    """The `concept` setting "apart" on one C++ item, through the real validator: a call
+    that is not shown the exercise writes the Concept, the generate call is shown it, and
+    the saved question holds it in place of the one the exercise's model wrote (the
+    example's own Concept, which the stand-in returns as a model that wrote one anyway)."""
+    pytest.importorskip("langgraph")
+    from tutor.graph.build import build_item
+
+    written = ("### Why it is needed\nAn array made with new[] has an owner.\n\n"
+               "### Constructor and destructor (slides 3.6)\n- The destructor gives it back.")
+    calls = []
+
+    def model(config, messages, *, purpose, log_path, max_tokens, response_schema,
+              thinking, temperature=0.0, **streaming):
+        # Keyed by the call's purpose, not by its order.
+        calls.append((purpose, messages))
+        text = written if purpose == "concept" else json.dumps(class_draft())
+        return Reply(text, 1000, 500, 0.1, None)
+
+    d = cpp_deps(cpp_course(tmp_path), model, concept="apart")
+    final = build_item(d).invoke({"item": ITEM})
+
+    assert final["outcome"] == "saved", final.get("failure")
+    assert [purpose for purpose, _ in calls] == ["concept", "generate"]
+    asked = str(calls[0][1][1]["content"])
+    assert "<knowledge_point>\na class that owns an array\n</knowledge_point>" in asked
+    assert ITEM.id not in asked
+    assert "<concept>\n" + written + "\n</concept>" in str(calls[1][1][1]["content"])
+    saved = (d.batch_dir / "exercises" / "recent-readings" / "student.cpp").read_text(
+        encoding="utf-8")
+    own = _read(CLASS, "exercise", "student.cpp")
+    assert "## Concept" in own  # the stand-in's reply did have a Concept of its own
+    assert saved.count("## Concept") == 1
+    assert "An array made with new[] has an owner." in saved
+    # What followed the example's Concept is still there (its tables padded, as every
+    # written question's are), its own Concept is not.
+    padded = align_tables(own)
+    assert saved[saved.index("## Task"):].strip() == padded[padded.index("## Task"):].strip()

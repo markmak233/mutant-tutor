@@ -596,6 +596,8 @@ Their slides flags remain, as they should: the departure is now stated.
     at the price of calibrating its prompt again; or a Concept written by a call of its
     own that sees the slides and the knowledge point and not the exercise, which cannot
     give away what it has not seen, at the price of a call and of the pinned prompts.
+    The owner chose the last (2026-12-08): generation.md, "A Concept written by a call
+    of its own"; behind a setting, off until a run measures it.
   - `question.md` next to student.py is the same text as Markdown, made by code from the
     docstring (no model, so they never disagree), labels as headings (the plain layout the
     pipeline still writes; the format below replaces it for hand-made questions); existing batches

@@ -75,6 +75,66 @@ def question_source(student_source: str, language: str = "python") -> str:
     return c_comment(student_source) if compiled.get(language) else _docstring(student_source)
 
 
+# A `## ` section heading as written in the student file: any indentation and a C
+# comment's " * " go before it (group 1), and before every line put in beside it.
+_WRITTEN_HEADING = re.compile(r"^(\s*(?:\* ?)?)## (.+?)\s*$")
+
+
+def with_concept(student_source: str, concept: str, language: str = "python") -> str | None:
+    """`student_source` with `concept` as the question's `## Concept` section, above its
+    first section; None when the question has no `## ` section to put it above.
+
+    For a Concept written by a call of its own (graph/concept.py): the exercise's model
+    writes the question without one, and code puts it in, so the two cannot be mixed. A
+    `## Concept` the model wrote all the same is replaced. Only the question is searched
+    (the docstring, or the opening comment), so a `## ` line in the code below it is left
+    alone. A Python docstring that is not raw becomes raw when the Concept has a
+    backslash (LaTeX) and the docstring itself has none: nothing in it changes meaning."""
+    lines = student_source.split("\n")
+    if compiled.get(language):
+        text = student_source.lstrip()
+        if not text.startswith("/*") or "*/" not in text:
+            return None
+        # The line the comment closes on: nothing after it is the question.
+        end = student_source[:student_source.index("*/")].count("\n") + 1
+        opener = None
+    else:
+        try:
+            tree = ast.parse(student_source)
+        except SyntaxError:
+            return None
+        if ast.get_docstring(tree) is None:
+            return None
+        opener, end = tree.body[0].lineno - 1, tree.body[0].end_lineno
+    headings = [(n, found) for n in range(end)
+                if (found := _WRITTEN_HEADING.match(lines[n]))]
+    # A Concept of the model's own goes, up to the next section.
+    for at, (n, found) in enumerate(headings):
+        if found.group(2) == "Concept":
+            if at + 1 == len(headings):
+                return None  # nothing but a Concept: no section to stand above
+            stop = headings[at + 1][0]
+            del lines[n:stop]
+            headings = [(m - (stop - n) if m > n else m, f)
+                        for m, f in headings[:at] + headings[at + 1:]]
+            break
+    if not headings:
+        return None
+    first, found = headings[0]
+    prefix = found.group(1)
+    block = [prefix + "## Concept", "", *concept.strip().split("\n"), ""]
+    # The section's lines under the same indentation (or " * ") as the heading; a blank
+    # line keeps no trailing space.
+    lines[first:first] = [(prefix + line if line else prefix).rstrip() if n else line
+                          for n, line in enumerate(block)]
+    if opener is not None and "\\" in concept:
+        quote = re.match(r"^(\s*)([A-Za-z]*)(\"\"\"|''')", lines[opener])
+        body = "\n".join(student_source.split("\n")[opener:end])
+        if quote and "r" not in quote.group(2).lower() and "\\" not in body:
+            lines[opener] = quote.group(1) + "r" + lines[opener][len(quote.group(1)):]
+    return "\n".join(lines)
+
+
 # A Markdown table row: a line that starts and ends with "|" (after any indentation).
 _ROW = re.compile(r"^(?P<indent>[ \t]*)\|(?P<cells>.*)\|[ \t]*$")
 # A cell of the separator row under the header: dashes, a colon at either end for alignment.

@@ -523,6 +523,11 @@ def _report_waiting(requests: list[str], batch: str) -> int:
 def _progress(exercise: str, node: str, change: dict) -> None:
     if node == "retrieve_context":
         text = f"context: {len(change['context']):,} characters of course pages"
+    elif node == "concept":
+        if not change:
+            return  # the generate call writes the Concept, or a review batch has none
+        lines = sum(1 for line in change["concept"].split("\n") if line.strip())
+        text = f"concept: written apart, {lines} lines"
     elif node in ("generate", "repair"):
         state = "format error" if change.get("format_error") else "draft ready"
         by = f", {change['model']}" if change.get("model") else ""

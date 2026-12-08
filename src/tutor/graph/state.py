@@ -189,6 +189,9 @@ class ItemState(TypedDict, total=False):
 
     item: PlanItem
     context: str  # the course pages the model sees
+    # The question's Concept written by a call of its own (graph/concept.py), when the
+    # `concept` setting is "apart" and the batch is in learn mode; absent otherwise.
+    concept: str
     draft: ExerciseDraft | None  # None after a format error
     draft_json: str  # the last reply, shown to repair
     unchanged: bool  # that reply repeated the one before it (repair says so next time)

@@ -36,7 +36,7 @@ from tutor.graph.languages import PROFILES, PYTHON, Profile
 from tutor.graph.settings import DEFAULTS, DEPS_FIELDS
 from tutor.graph.state import ItemState
 from tutor.materials import cache
-from tutor.question import write_question
+from tutor.question import with_concept, write_question
 from tutor.testkit_c import course_flags
 from tutor.validation.checks import RuleResult, Status, ValidationReport, validate
 from tutor.validation.exercise import load_exercise
@@ -151,6 +151,7 @@ class Deps:
     repair_thinking: bool = DEFAULTS.repair_thinking
     oracle_thinking: bool = DEFAULTS.oracle_thinking
     concept_lines: int = DEFAULTS.concept_lines
+    concept: str = DEFAULTS.concept  # who writes a learn Concept: "inline" or "apart"
     # The course's language (graph/languages.py): "c" makes every exercise of the batch C.
     language: str = "python"
     plan_config: llm.LLMConfig | None = None  # the `plan` role; default: config
@@ -285,7 +286,8 @@ def generate(state: ItemState, deps: Deps) -> ItemState:
     """Round 0: the first draft of the item's exercise, from its plan line and the course
     pages."""
     item = state["item"]
-    user = prompts.item_prompt(item, state["context"], deps.mode, deps.language)
+    user = prompts.item_prompt(item, state["context"], deps.mode, deps.language,
+                               state.get("concept"))
     return _ask(state, deps, user, "generate", 0)
 
 
@@ -297,12 +299,12 @@ def repair(state: ItemState, deps: Deps) -> ItemState:
         # Nothing usable came back (cut off while thinking, or not JSON): showing that
         # reply would only lengthen the prompt, so the item is asked again.
         user = prompts.retry_prompt(item, state["context"], state["failure"] or "", deps.mode,
-                                    deps.language)
+                                    deps.language, state.get("concept"))
     else:
         user = prompts.repair_prompt(item, state["context"], state.get("draft_json", ""),
                                      state["failure"] or "", deps.mode,
                                      unchanged=state.get("unchanged", False),
-                                     language=deps.language)
+                                     language=deps.language, concept=state.get("concept"))
     round_ = state.get("round", 0) + 1
     stronger = deps.repair_config is not None and round_ >= deps.stronger_repair_from
     if stronger:
@@ -332,7 +334,9 @@ def _ask(state: ItemState, deps: Deps, user: str, purpose: str, round_: int,
             # language's defaults) and extra headers, as its tests will use them.
             c_flags=((course_flags(deps.workspace, language) or list(language.default_flags))
                      if language else ()),
-            c_headers=workspace_allow_headers(deps.workspace) if language else ())},
+            c_headers=workspace_allow_headers(deps.workspace) if language else (),
+            # Who writes a learn Concept: "apart", the rule tells this call to write none.
+            concept=deps.concept)},
         {"role": "user", "content": user},
     ]
     # A repair round asks a little warmer each time: at temperature 0 an unchanged prompt
@@ -361,6 +365,20 @@ def _ask(state: ItemState, deps: Deps, user: str, purpose: str, round_: int,
     try:
         update.update(draft=deps.profile.draft.model_validate_json(text), failure=None,
                       format_error=False)
+        if state.get("concept"):
+            # The Concept a call of its own wrote goes into the question here, in the
+            # draft every later step reads (the oracle, the files written, the save).
+            # `draft_json`, which a repair round is shown, stays the model's own reply,
+            # so a repair neither sees the section twice nor changes it.
+            field_ = deps.profile.student_field
+            placed = with_concept(getattr(update["draft"], field_), state["concept"],
+                                  deps.language)
+            if placed is None:
+                update.update(draft=None, format_error=True, failure=(
+                    "format: the question has no `## ` section (## Task, ## Input, ...): "
+                    "the Concept is put above the first one"))
+            else:
+                update["draft"] = update["draft"].model_copy(update={field_: placed})
     except ValidationError as e:
         cut = " (the reply was cut off at max_tokens)" if reply.finish_reason == "length" else ""
         # A whole reply that is not JSON (and not merely cut short): its first characters

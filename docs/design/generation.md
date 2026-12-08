@@ -395,7 +395,7 @@ Design approved 2026-10-28 (owner):
   content. So the call that writes the Concept is not shown the exercise: it gets the
   course pages and, of the plan item, the knowledge point, lecture and slides; not the id
   (a name of what the exercise does), the notes (what it must check, its edge cases), the
-  type or the interface. Planned order: `retrieve_context -> concept -> generate`, the
+  type or the interface. Order: `retrieve_context -> concept -> generate`, the
   generate call shown the Concept as material and told not to write one (so its terms
   and assumptions agree with it; two calls side by side would be faster and could
   disagree), code putting the section into the question when a round's files are written,
@@ -414,9 +414,31 @@ Design approved 2026-10-28 (owner):
      Concept call goes alone under a gate key of its own: it shares the pages with the
      generate calls but not the system prompt before them, so each kind fills the cache
      for itself (not measured).
-  2. To do: a generation setting `concept` (`inline`, as now and the default, every
-     pinned prompt byte for byte; `apart`), the generate prompt's words for `apart`, the
-     section put in by code, the node in the item graph.
+  2. Wired in (2026-12-08). A generation setting `concept`: `inline` (the default: the
+     generate call writes the Concept, and every pinned prompt is byte for byte as it
+     was, since the template's Concept rule became a slot that `inline` fills with the
+     old words) or `apart`. Set like any generation setting, in the course's
+     `[generation]` table or with `--set concept=apart`; the GUI's new-batch form shows
+     only `mode` and `hide_answers`, so this one has no button, like `concept_lines`.
+     With `apart` in a learn batch, the item graph's `concept` node runs between
+     `retrieve_context` and `generate` (in a review batch, or with `inline`, the node
+     does nothing). The generate prompt then differs in three places: the Concept rule
+     of the system prompt ("not yours to write": it comes between <concept> tags, is
+     material, code puts it in; what the method needs beyond it goes to the hints), the
+     learn line of the item, and the Concept itself after the item's lines, marked as
+     material in every language; the pages stay the shared first part. Code puts the
+     section into the parsed draft's question, above its first `## ` section
+     (`question.with_concept`; inside the docstring or the opening comment only, a
+     starred C comment's " * " kept, a Python docstring made raw when the Concept has a
+     backslash and the docstring none), so the oracle, the files of a round and the
+     saved exercise all read the whole question, while a repair round is shown the
+     model's own reply, which has none: it cannot change the section. A Concept the
+     exercise's model wrote all the same is replaced; a question with no section to
+     stand above is a format failure of that round. A Concept holding `*/` or a triple
+     quote is refused when written, as it would end the comment or the docstring. The
+     Concept call's tokens count in the item's. The example exercise shown to the
+     generate call still has a Concept of its own: left as it is, and to be looked at
+     in the measurement. Not pinned: the `apart` wording is not calibrated yet.
   3. To do: a paid run of the C++ set with `apart` against `cpp-v3`: the Concepts read
      against each Task, first drafts and rounds, tokens and cached tokens, and what an
      exercise uses that its Concept does not teach.

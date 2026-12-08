@@ -17,7 +17,9 @@ falling back to a Concept written with the exercise would bring the fault back. 
 kept beside the item's drafts with a hash of what it was written from, so a run that goes
 on with a stopped batch does not pay for it again.
 
-Not wired into the item graph yet (docs/design/generation.md).
+It runs between retrieve_context and generate when the `concept` generation setting is
+"apart" (graph/build.py); the generate call is then shown the text and writes none, and
+code puts it into the question (nodes._ask, question.with_concept). docs/design/generation.md.
 """
 
 from __future__ import annotations
@@ -129,6 +131,11 @@ def problems(text: str, concept_lines: int) -> list[str]:
         found.append("it has a `# ` or `## ` heading; only `### ` parts are allowed")
     # Blank lines are layout, not length: of 180 saved Concepts written under a limit of
     # 50 (2026-12-08), 52 pass it counting every line and 8 counting the written ones.
+    # The section goes into a C comment or a Python docstring: what would end either.
+    for ender in ("*/", '"""', "'''"):
+        if ender in text:
+            found.append(f"it contains {ender}, which would end the comment or the "
+                         "docstring the question is written in")
     lines = sum(1 for line in text.split("\n") if line.strip())
     if lines > concept_lines:
         found.append(f"it has {lines} lines that are not blank; at most {concept_lines}")
@@ -163,13 +170,14 @@ def request_key(messages: list[dict]) -> str:
 
 def write_concept(state: ItemState, deps: Deps) -> ItemState:
     """The item's Concept, from its course pages and knowledge point: `{"concept": text}`
-    with the tokens spent, or {} in review mode, whose questions have none.
+    with the tokens spent; {} in review mode, whose questions have none, and when the
+    `concept` setting leaves the section to the generate call ("inline").
 
     The generating role's model writes it (no role of its own until a measurement asks for
     one). The lecture's first Concept call goes alone like its first generate call, under
     a gate key of its own: the two calls share the pages but not the system prompt before
     them, so each kind fills the provider's cache for itself."""
-    if deps.mode != "learn":
+    if deps.mode != "learn" or deps.concept != "apart":
         return {}
     item = state["item"]
     messages = [{"role": "system",

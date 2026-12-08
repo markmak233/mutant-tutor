@@ -57,6 +57,16 @@
       "title": "Concept Lines",
       "type": "integer"
     },
+    "concept": {
+      "default": "inline",
+      "description": "inline: the generate call writes the Concept with the exercise; apart: a call of its own writes it first, from the course pages alone.",
+      "enum": [
+        "inline",
+        "apart"
+      ],
+      "title": "Concept",
+      "type": "string"
+    },
     "max_tokens": {
       "default": 64000,
       "description": "Output tokens per reply when the model thinks (its reasoning counts as output).",
