@@ -114,7 +114,6 @@ def test_a_reply_is_cleaned_of_what_surrounds_the_section(reply, text):
     ("Here is the section.\n\n" + GOOD, "does not start"),
     (GOOD + "\n\n## Task\nWrite it.", "heading"),
     (GOOD + "\n\n# Title", "heading"),
-    (GOOD + "\n" + "\n".join(f"- line {n}" for n in range(60)), "at most 50"),
 ])
 def test_a_section_of_the_wrong_shape_is_named(text, problem):
     (found,) = concept.problems(text, 50)
@@ -124,7 +123,7 @@ def test_a_section_of_the_wrong_shape_is_named(text, problem):
 def test_blank_lines_and_headings_inside_a_fence_are_not_counted_against_it():
     spaced = GOOD + "\n\n" + "\n\n".join(f"- line {n}" for n in range(40))
     assert len(spaced.split("\n")) > 50
-    assert concept.problems(spaced, 50) == []
+    assert concept.problems(spaced, 50) == [] and concept.too_long(spaced, 50) is None
     fenced = GOOD + "\n\n```text\n# a comment of the slide's shell command\n```"
     assert concept.problems(fenced, 50) == []
 
@@ -146,6 +145,46 @@ def test_two_unusable_replies_stop_the_item(tmp_path):
         concept.write_concept(state(), deps_for(tmp_path, model))
     assert len(model.calls) == 2
     assert not (tmp_path / "batches" / ".drafts" / "b1" / ITEM.id / "concept.md").exists()
+
+
+def test_the_tokens_of_calls_that_failed_come_with_the_error(tmp_path):
+    # A node that raises returns no update: the error carries what the item spent.
+    model = FakeModel("no parts here", second="still none")
+    with pytest.raises(concept.ConceptError) as stopped:
+        concept.write_concept(state(), deps_for(tmp_path, model))
+    assert stopped.value.spent == {
+        "tokens": 2400, "usage": {"input": 2000, "cached": 0, "output": 400}}
+
+
+LONG = GOOD + "\n" + "\n".join(f"- line {n}" for n in range(60))
+
+
+def test_length_is_not_a_fault_of_shape():
+    assert concept.problems(LONG, 50) == []
+    assert "at most 50" in concept.too_long(LONG, 50)
+    assert concept.too_long(GOOD, 50) is None
+
+
+def test_a_section_too_long_is_asked_again_and_a_shorter_one_is_kept(tmp_path):
+    model = FakeModel(LONG)
+    update = concept.write_concept(state(), deps_for(tmp_path, model))
+    assert update["concept"] == GOOD and "concept_long" not in update
+    assert "at most 50" in model.calls[1]["messages"][-1]["content"]
+
+
+def test_a_section_too_long_twice_is_used_as_it_is_and_marked(tmp_path):
+    model = FakeModel(LONG, second=LONG + "\n- one more")
+    update = concept.write_concept(state(), deps_for(tmp_path, model))
+    assert update["concept"] == LONG + "\n- one more" and update["concept_long"] is True
+    assert len(model.calls) == 2 and update["usage"]["input"] == 2000
+    kept = tmp_path / "batches" / ".drafts" / "b1" / ITEM.id / "concept.md"
+    assert kept.read_text(encoding="utf-8") == LONG + "\n- one more\n"
+
+
+def test_a_long_section_is_used_when_the_second_reply_is_worse(tmp_path):
+    model = FakeModel(LONG, second="no parts here")
+    update = concept.write_concept(state(), deps_for(tmp_path, model))
+    assert update["concept"] == LONG and update["concept_long"] is True
 
 
 def test_a_reply_cut_off_at_max_tokens_is_not_used(tmp_path):

@@ -160,6 +160,9 @@ def build_batch(deps: Deps, checkpointer):
             # The model unreachable, a name clash, a reply that breaks the client: this
             # item is reported as an error, the others run on and collect still runs.
             error = f"{type(e).__name__}: {e}"
+            # Tokens a node spent before it raised (ConceptError.spent): it returned no
+            # update, so they are put into the item's state here.
+            final.update(getattr(e, "spent", {}))
             nodes.log_error(final, deps, error)
             return {"results": [batch.item_summary(plan_item, final, error)]}
         # One summary per run: `results` has the operator.add reducer, so parallel items'

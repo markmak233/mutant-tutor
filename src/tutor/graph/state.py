@@ -192,6 +192,9 @@ class ItemState(TypedDict, total=False):
     # The question's Concept written by a call of its own (graph/concept.py), when the
     # `concept` setting is "apart" and the batch is in learn mode; absent otherwise.
     concept: str
+    # That Concept has more written lines than `concept_lines` after its second try and is
+    # used all the same (the run's log says so); absent otherwise.
+    concept_long: bool
     draft: ExerciseDraft | None  # None after a format error
     draft_json: str  # the last reply, shown to repair
     unchanged: bool  # that reply repeated the one before it (repair says so next time)

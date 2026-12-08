@@ -6,8 +6,9 @@
   `concept = "apart"`, a learn question's Concept is written by a call of its own, which
   sees the course pages and the knowledge point and not the exercise, so it cannot tell
   how to write it; the exercise's call is shown that Concept and writes none, and a
-  repair cannot change it. The default, `inline`, is generation as before. Not measured
-  yet on real models.
+  repair cannot change it. The default, `inline`, is generation as before. A
+  Concept over the line limit is asked again once and then used as it is. Measured on
+  one set so far, in part.
 - **The question's Example is checked.** A new validation rule, `ex`: for a whole program
   in C or C++, the reference must print what the question's Example shows for the
   Example's input. An Example that a repair left behind (the tests corrected, the Example

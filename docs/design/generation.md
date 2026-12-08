@@ -406,8 +406,8 @@ Design approved 2026-10-28 (owner):
      then the knowledge point, both marked as material), the reply as Markdown with no
      schema, a check of its shape only (starts with "### Why it is needed", no `# ` or
      `## ` heading, at most `concept_lines` lines that are not blank), one more try when
-     the shape is wrong, then the item stops: no fall back to a Concept written with the
-     exercise. The limit counts written lines since 52 of 180 saved Concepts pass 50
+     the shape is wrong, then the item stops (length excepted since step 4): no fall
+     back to a Concept written with the exercise. The limit counts written lines since 52 of 180 saved Concepts pass 50
      counting every line and 8 counting those. The generating role's model writes it, no
      role of its own. The text is kept beside the item's drafts with a hash of the
      request, so going on with a stopped batch does not pay again. The lecture's first
@@ -439,9 +439,33 @@ Design approved 2026-10-28 (owner):
      Concept call's tokens count in the item's. The example exercise shown to the
      generate call still has a Concept of its own: left as it is, and to be looked at
      in the measurement. Not pinned: the `apart` wording is not calibrated yet.
-  3. To do: a paid run of the C++ set with `apart` against `cpp-v3`: the Concepts read
-     against each Task, first drafts and rounds, tokens and cached tokens, and what an
-     exercise uses that its Concept does not teach.
+  3. First run with real models (`cpp-v4`, 2026-12-08, the C++ set with
+     `--set concept=apart`, against `cpp-v3`): 6 of 10 saved, and 4 stopped at the
+     Concept call, each on length alone (54, 59, 60 and 66 written lines for a limit of
+     50); told the count, the model sent as long a section again (two items' second
+     replies had the first's output tokens to the token). A call that is not shown the
+     task writes the slides out in full. The six saved, against the same six of `cpp-v3`:
+     306,917 tokens against 314,441, 6 repair rounds against 7, 1 first draft VALID
+     against 3; one run each, so nothing is concluded from these. 49% of the input came
+     from the provider's cache. Read against their Tasks, the six Concepts hold lecture
+     content only: none names the exercise's task or functions or gives its steps, each
+     question has one `## Concept`, and the generate call wrote none of its own. Two were
+     read against the page text and come from the slides their headings name; the other
+     four were not checked sentence by sentence. Where a slide shows a whole program
+     close to the task (two items), the Concept shows the slide's program: lecture
+     content, though near the answer. The item whose `cpp-v3` Concept gave the method was
+     among the four stopped, so this run says nothing about it. The run also showed that
+     a stopped item reported 0 tokens although it had paid for two calls.
+  4. After that run (owner, 2026-12-08): length is no longer a fault that stops the
+     item. A section over the limit is asked again once, as before; still over, it is
+     used, and the run's log says so (`concept: written apart, N lines, over the limit,
+     used as it is`). The generate call's own Concepts were never held to the limit (8
+     of 180 saved ones pass it), so stopping was stricter than `inline`. The faults that
+     break the question still stop the item (a wrong first line, a `# ` or `## `
+     heading, `*/` or a triple quote, a reply cut off). `ConceptError` carries the
+     tokens of the calls that failed, and both places that catch an item's error put
+     them into its log line and summary.
+  5. To do: the set again (`cpp-v5`) for the four items the first run did not reach.
   Known limits: a knowledge point that names a method has it explained (that is the
   knowledge point, not the exercise); the generate call may move the method into the
   first hint, which only reading shows; a tool the exercise uses and the Concept lacks is

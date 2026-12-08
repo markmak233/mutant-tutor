@@ -13,7 +13,10 @@ cases), its type or its interface.
 
 The reply is the section's Markdown, not JSON: there is no schema to miss. Code checks its
 shape only (`problems`), asks once more when the shape is wrong, and then stops the item:
-falling back to a Concept written with the exercise would bring the fault back. The text is
+falling back to a Concept written with the exercise would bring the fault back. A section
+that is only too long (`too_long`) is asked again once too, and then used as it is: its
+length breaks nothing, and the generate call's own Concepts were never held to the limit.
+The text is
 kept beside the item's drafts with a hash of what it was written from, so a run that goes
 on with a stopped batch does not pay for it again.
 
@@ -119,7 +122,8 @@ def cleaned(reply: str) -> str:
 def problems(text: str, concept_lines: int) -> list[str]:
     """Why `text` cannot be put into a question as its Concept; [] when it can. Shape only:
     what the section says is not judged here (no model judges validity, and no rule was
-    found that tells a lecture's content from an exercise's method)."""
+    found that tells a lecture's content from an exercise's method). Its length is not
+    among them (`too_long`): a long section can still be put in."""
     if not text:
         return ["the reply is empty"]
     found = []
@@ -129,17 +133,27 @@ def problems(text: str, concept_lines: int) -> list[str]:
     # sample), so only the lines outside fences are searched.
     if _HIGHER.search(_outside_fences(text)):
         found.append("it has a `# ` or `## ` heading; only `### ` parts are allowed")
-    # Blank lines are layout, not length: of 180 saved Concepts written under a limit of
-    # 50 (2026-12-08), 52 pass it counting every line and 8 counting the written ones.
     # The section goes into a C comment or a Python docstring: what would end either.
     for ender in ("*/", '"""', "'''"):
         if ender in text:
             found.append(f"it contains {ender}, which would end the comment or the "
                          "docstring the question is written in")
+    return found
+
+
+def too_long(text: str, concept_lines: int) -> str | None:
+    """What to tell the model when `text` has more written lines than the limit; None
+    when it has not. Not one of `problems`: a section that is still too long at the second
+    try is used. A set's first run with real models (2026-12-08) stopped 4 of 10 items
+    on length alone (54 to 66 lines for a limit of 50; told the count, the model sent as
+    many again), while of 180 Concepts the generate call wrote under the same limit, which
+    nothing checked, 8 pass it.
+
+    Blank lines are layout, not length: of those 180, 52 pass 50 counting every line."""
     lines = sum(1 for line in text.split("\n") if line.strip())
     if lines > concept_lines:
-        found.append(f"it has {lines} lines that are not blank; at most {concept_lines}")
-    return found
+        return f"it has {lines} lines that are not blank; at most {concept_lines}"
+    return None
 
 
 def _outside_fences(text: str) -> str:
@@ -154,7 +168,14 @@ def _outside_fences(text: str) -> str:
 
 
 class ConceptError(ValueError):
-    """The Concept could not be written: the item stops, as on a model's error."""
+    """The Concept could not be written: the item stops, as on a model's error. `spent` is
+    the item's token counts with the calls that failed: a node that raises returns no
+    update, so whoever catches this puts them into the item's state itself (the set's
+    first run reported 0 tokens for items that had paid for two calls each)."""
+
+    def __init__(self, message: str, spent: ItemState | None = None):
+        super().__init__(message)
+        self.spent: ItemState = spent or {}
 
 
 CONCEPT_RETRIES = 1  # the model's second try, after it was told what was wrong
@@ -170,8 +191,9 @@ def request_key(messages: list[dict]) -> str:
 
 def write_concept(state: ItemState, deps: Deps) -> ItemState:
     """The item's Concept, from its course pages and knowledge point: `{"concept": text}`
-    with the tokens spent; {} in review mode, whose questions have none, and when the
-    `concept` setting leaves the section to the generate call ("inline").
+    with the tokens spent, and `concept_long` when it is used although over the line
+    limit; {} in review mode, whose questions have none, and when the `concept` setting
+    leaves the section to the generate call ("inline").
 
     The generating role's model writes it (no role of its own until a measurement asks for
     one). The lecture's first Concept call goes alone like its first generate call, under
@@ -192,6 +214,7 @@ def write_concept(state: ItemState, deps: Deps) -> ItemState:
     config = deps.config
     spent: ItemState = {}
     found: list[str] = []
+    usable = ""  # a reply right in shape and only too long: used if none better comes
     for attempt in range(1 + CONCEPT_RETRIES):
         # Only the first try waits at the gate: a second one finds the pages cached.
         gated = attempt == 0 and config.parallel_start != "together"
@@ -208,13 +231,24 @@ def write_concept(state: ItemState, deps: Deps) -> ItemState:
         found = problems(text, deps.concept_lines)
         if not found and reply.finish_reason == "length":
             found = ["the reply was cut off at max_tokens"]
-        if not found:
-            folder.mkdir(parents=True, exist_ok=True)
-            kept.write_text(text + "\n", encoding="utf-8")
-            kept_key.write_text(key + "\n", encoding="utf-8")
-            return {"concept": text, **spent}
-        # The model's own slip of shape: it is told, and answers again.
+        long = None if found else too_long(text, deps.concept_lines)
+        if not found and not long:
+            return _kept(text, key, kept, kept_key, spent)
+        if long:
+            usable = text
+        # The model's own slip of shape or of length: it is told, and answers again.
         messages = [*messages[:2], {"role": "assistant", "content": reply.text},
                     {"role": "user", "content": "That section cannot be used: "
-                     + "; ".join(found) + ". Return it again with that fixed."}]
-    raise ConceptError("the Concept could not be written: " + "; ".join(found))
+                     + "; ".join(found or [long]) + ". Return it again with that fixed."}]
+    if usable:
+        # Too long twice, or too long and then worse: the long one is the question's.
+        return {**_kept(usable, key, kept, kept_key, spent), "concept_long": True}
+    raise ConceptError("the Concept could not be written: " + "; ".join(found), spent)
+
+
+def _kept(text: str, key: str, kept, kept_key, spent: ItemState) -> ItemState:
+    """Write `text` and its request's hash beside the item's drafts; the node's update."""
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(text + "\n", encoding="utf-8")
+    kept_key.write_text(key + "\n", encoding="utf-8")
+    return {"concept": text, **spent}

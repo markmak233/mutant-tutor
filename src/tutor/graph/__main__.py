@@ -362,6 +362,9 @@ def _items(args, workspace: Path, build) -> int:
             continue
         except Exception as e:  # noqa: BLE001 - one item must never stop the others
             error = f"{type(e).__name__}: {e}"
+            # Tokens a node spent before it raised (ConceptError.spent): it returned no
+            # update, so they are put into the item's state here.
+            final.update(getattr(e, "spent", {}))
             log_error(final, deps, error)  # a line in generation.jsonl, like an outcome
             results.append(item_summary(item, final, error))
             continue
@@ -527,7 +530,9 @@ def _progress(exercise: str, node: str, change: dict) -> None:
         if not change:
             return  # the generate call writes the Concept, or a review batch has none
         lines = sum(1 for line in change["concept"].split("\n") if line.strip())
-        text = f"concept: written apart, {lines} lines"
+        # Over the line limit after its second try, and used all the same (concept.py).
+        over = ", over the limit, used as it is" if change.get("concept_long") else ""
+        text = f"concept: written apart, {lines} lines{over}"
     elif node in ("generate", "repair"):
         state = "format error" if change.get("format_error") else "draft ready"
         by = f", {change['model']}" if change.get("model") else ""

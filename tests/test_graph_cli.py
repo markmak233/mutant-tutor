@@ -15,6 +15,7 @@ import pytest
 
 from tutor.exchange import AwaitingAnswer
 from tutor.graph import __main__ as cli
+from tutor.graph.concept import ConceptError
 from tutor.graph.languages import PYTHON
 from tutor.graph.plan_selection import digest
 
@@ -291,6 +292,8 @@ class FakeItems:
         self.calls: list[str] = []
         self.discard: set[str] = set()  # ids whose draft never validates
         self.crash: set[str] = set()  # ids whose run raises (a model that cannot be reached)
+        # ids whose run raises after paying for calls (a Concept refused twice)
+        self.paid_then_stopped: set[str] = set()
         self.wait: set[str] = set()  # ids that leave a request for an assistant
 
     def build_item(self, deps):
@@ -301,6 +304,9 @@ class FakeItems:
         self.calls.append(ident)
         if ident in self.wait:
             raise AwaitingAnswer(self.deps.drafts / f"req-{ident}.json")
+        if ident in self.paid_then_stopped:
+            raise ConceptError("the Concept could not be written", {
+                "tokens": 2400, "usage": {"input": 2000, "cached": 1500, "output": 400}})
         if ident in self.crash:
             raise ConnectionError("the model cannot be reached")
         outcome = "discarded" if ident in self.discard else "saved"
@@ -359,6 +365,17 @@ def test_an_item_that_stops_on_an_error_does_not_stop_the_others(item_set, capsy
     # The error has its line in the log, with what stopped it.
     assert log_of(item_set) == [("alpha", "error"), ("bravo", "saved"), ("charlie", "saved")]
     assert "the model cannot be reached" in capsys.readouterr().out
+
+
+def test_an_item_stopped_after_paid_calls_reports_their_tokens(item_set, capsys):
+    # The node raised, so no update carried the tokens: the error does (ConceptError.spent).
+    item_set.paid_then_stopped = {"alpha"}
+    assert run_set(item_set) == 1
+    lines = item_set.deps.generation_log.read_text(encoding="utf-8").splitlines()
+    row = json.loads(lines[0])
+    assert (row["exercise"], row["outcome"], row["tokens"]) == ("alpha", "error", 2400)
+    assert row["usage"] == {"input": 2000, "cached": 1500, "output": 400}
+    assert "error     alpha: 1 round(s), 2,400 tokens" in capsys.readouterr().out
 
 
 def test_running_the_set_again_generates_only_what_has_no_result(item_set, capsys):
