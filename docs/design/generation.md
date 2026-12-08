@@ -465,7 +465,22 @@ Design approved 2026-10-28 (owner):
      heading, `*/` or a triple quote, a reply cut off). `ConceptError` carries the
      tokens of the calls that failed, and both places that catch an item's error put
      them into its log line and summary.
-  5. To do: the set again (`cpp-v5`) for the four items the first run did not reach.
+  5. The set again (`cpp-v5`, 2026-12-08, with step 4): 10 of 10 saved, none stopped at
+     the Concept call; three Concepts were over the limit after the second try and used
+     (65, 56 and 54 written lines), each marked in the log. Against `cpp-v3`: 519,840
+     tokens against 579,539, 10 repair rounds against 14, 3 first drafts VALID in both;
+     63% of the input came from the provider's cache. One run each: a difference of this
+     size shows no saving. Three first drafts failed rule 3 (a mutant survived), where
+     every failed first draft of `cpp-v3` failed rule 1; one run does not say whether
+     `apart` has a part in that. The four items the first run did not reach were read
+     against their Tasks: lecture content only, no task, function name or steps of the
+     exercise. Among them is the item whose `cpp-v3` Concept gave the method as numbered
+     steps: its Concept now teaches the string and line-reading slides and not how to
+     find the words or the longest. The other six Concepts were written anew in this run
+     and were not read again (one `## Concept` each was checked). Four questions have a
+     folded part whose heading names no slide, against the prompt's rule; the two read
+     hold slide content. Not checked: the Concepts against the slides sentence by
+     sentence, whether a method moved into the first hint, the references and mutants.
   Known limits: a knowledge point that names a method has it explained (that is the
   knowledge point, not the exercise); the generate call may move the method into the
   first hint, which only reading shows; a tool the exercise uses and the Concept lacks is
