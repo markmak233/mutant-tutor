@@ -814,8 +814,19 @@ themselves, so a cheap layer comes first and a stronger one later.
     the slide prints whole. Both items were rewritten the same day (the first finds a
     line's words by their positions; the second, now `order-and-longest-run`, asks for the
     longest run of a letter, and says that the letter is never a space, since the driver
-    reads it with `>>`); the two runs above say nothing about the rewritten items, which
-    no model has generated yet.
+    reads it with `>>`); the two runs above say nothing about the rewritten items.
+    `cpp-v3` (2026-12-08), same models, the set with its two rewritten items and rule
+    `ex` on: 10 saved, 3 first drafts VALID, the other 7 failed rule 1; 579,539 tokens.
+    Two items that passed at once in `cpp-v2` failed rule 1 here under the same prompt:
+    with one run per item that is the spread between runs, not a change. Rule `ex` ran
+    on the four whole programs and failed one draft once (`validation.md`, rule `ex`).
+    The rewritten items, read: the first finds its words by positions with `size()` and
+    `substr`, its metadata forbids the string streams, and its hints and mutants agree
+    with the question about the line number; the second is a new task, but its Concept
+    gives the whole of `longest_run` as pseudocode, so the fault the item was rewritten
+    for (a function printed whole) came back from the generated Concept, not from the
+    slide. Not read in this run: the other eight exercises, every mutant, and what each
+    of the seven rule-1 drafts got wrong.
   - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
     differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
     test with JUnit, which bears on whether tests stay pytest.

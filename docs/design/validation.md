@@ -132,8 +132,16 @@ Rule 5 and the API check (phase 1g):
   guess would fail a good exercise. Measured before it became a rule, on 28 whole-program
   exercises (the C++ set's two runs with every draft, the two examples, a demo course, a
   C course): 23 agree, 5 differ and each is a wrong Example (four are one exercise's
-  rounds), 1 of the C course's is not read; none was a false alarm. Not measured: how
-  many repair rounds it adds. An older exercise whose Example is wrong becomes INVALID
+  rounds), 1 of the C course's is not read; none was a false alarm. First run inside a
+  generation (2026-12-08, the C++ set, four whole programs): ok on every final draft,
+  skipped while rule 1 failed, and FAIL once, on a repair's draft whose Example put an
+  empty line between its last input line and `output` and showed an output line for it.
+  The model meant the empty line as input; the rule reads the one blank line before
+  `output` as the separator, as the hand-written examples have it. So that Example was
+  ambiguous, not a wrong number, and the repair removed the empty line and its output
+  line: the Example lost that case. An empty last input line cannot be shown in this
+  shape. Still not measured: how many repair rounds it adds, since rule 3 failed in the
+  same draft and the round would have run without it. An older exercise whose Example is wrong becomes INVALID
   when validated again. What it does not see: hints, assumptions and comments left
   behind by a repair, and every function exercise (11 of the set's 19); an Example
   written as the driver's input would bring those in, at the price of a prompt change.
