@@ -563,6 +563,39 @@ Their slides flags remain, as they should: the departure is now stated.
     average against 275) and all rated clear. Those three ratings carry a note saying so,
     so the teaching-quality judge (3b) is not calibrated against them as unclear content.
     The examples' Concepts show the shape (general knowledge in place of slides).
+  - No rule checks that a Concept keeps to this (measured 2026-12-08, no model called).
+    The fault: a Concept that gives the method of its own exercise, as pseudocode or
+    numbered steps, which the generate prompt forbids in the words above. It was seen in
+    the C++ regression set's third run and then counted: about 15 of the set's 29 saved
+    exercises have it in some form (the reading of 2026-12-07 had recorded one). Two
+    deterministic checks were measured on the 180 saved exercises that have a Concept,
+    over six courses, and neither is made a rule:
+    1. A part after the first whose heading names no slide. 41 parts in 35 exercises. Read
+       against each exercise's Task: 12 parts (10 exercises) give the exercise's method,
+       3 are in between, 26 (22 exercises) are the lecture's content under a heading
+       without its slide ("Properties", "Why ..."). All 8 parts of the C++ set are the
+       method; of the other courses' 33, 4 are. And it misses: in the C++ set, 11
+       exercises give the method under a heading that does name its slide (a sorting
+       rule written with the exercise's own fields, the member functions of the
+       exercise's class, the loop that is the function).
+    2. A fenced block that uses a function or class name the exercise declares. 23
+       exercises. In the C++ set, 13: 8 give the method, 5 are a name the slide's own
+       example shares (`size`, another class's `add`). The other 10 were not read; by
+       their names at least 6 are the lecture's API, which the exercise declares as a
+       stand-in. It misses about 11 of the set's: a whole program declares no function,
+       and pseudocode need not name the function it is. Counting fields and data
+       members too gives 30 exercises; the added ones were not read.
+    Why none works: whether a passage is the exercise's method is a comparison of
+    meanings, the Concept against the Task; headings and names only happen to go with it.
+    What a good Concept looks like was in the same set: the sorting rule in terms of "the
+    first key, the second key", where two other drafts of the item used its fields. Not
+    checked: the references were not read (the Task's sentences were the measure), only
+    the first 1,800 characters of a part, and what was missed outside the C++ set. Left
+    open, the owner's choice: leave it as a known limit of learn mode (a review exercise
+    has no Concept); a criterion for the teaching judge, which marks and does not repair,
+    at the price of calibrating its prompt again; or a Concept written by a call of its
+    own that sees the slides and the knowledge point and not the exercise, which cannot
+    give away what it has not seen, at the price of a call and of the pinned prompts.
   - `question.md` next to student.py is the same text as Markdown, made by code from the
     docstring (no model, so they never disagree), labels as headings (the plain layout the
     pipeline still writes; the format below replaces it for hand-made questions); existing batches

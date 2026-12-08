@@ -826,7 +826,10 @@ themselves, so a cheap layer comes first and a stronger one later.
     gives the whole of `longest_run` as pseudocode, so the fault the item was rewritten
     for (a function printed whole) came back from the generated Concept, not from the
     slide. Not read in this run: the other eight exercises, every mutant, and what each
-    of the seven rule-1 drafts got wrong.
+    of the seven rule-1 drafts got wrong. Counted afterwards over the three runs, about
+    15 of the 29 exercises have a Concept that gives their own method, where the reading
+    above recorded one; two checks for it were measured and neither became a rule
+    (`validation.md`, the entry after Concept).
   - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
     differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
     test with JUnit, which bears on whether tests stay pytest.
