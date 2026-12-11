@@ -35,7 +35,7 @@ import warnings
 from pathlib import Path
 
 from tutor import attempt_records
-from tutor.attempt_records import Tally, rebuild_report, short_error, write_attempt
+from tutor.attempt_records import Tally, rebuild_report, short_error, test_name_of, write_attempt
 from tutor.attempt_transport import EXPORT_ENV, append_event
 from tutor.config import WORKSPACE_FILE, WorkspaceError, load_env, load_workspace
 
@@ -104,17 +104,22 @@ def exercise_of(test_file: Path, workspace_root: Path) -> tuple[str, str] | None
 
 
 def _record(report, kind: str) -> None:
-    """Count one outcome against its test file, and keep the file's first error."""
+    """Count one outcome against its test file, keep per-test status and first error."""
     if _config is None:
         return
     test_file = _config.rootpath / report.nodeid.split("::")[0]
     tally = _tallies.setdefault(test_file, Tally())
     setattr(tally, kind, getattr(tally, kind) + 1)
+    name = test_name_of(report)
+    tally.record_test(name, kind)
     if kind not in ("passed", "skipped") and tally.first_error is None:
         tally.first_error = short_error(report)
     if _export:
         error = short_error(report) if kind in ("failed", "errors") else None
-        _emit("report", kind=kind, error=error)
+        fields = {"kind": kind, "error": error}
+        if name is not None:
+            fields["test"] = name
+        _emit("report", **fields)
 
 
 def _emit(event: str, **fields: object) -> None:
@@ -171,6 +176,7 @@ def _write(duration_s: float, interrupted: bool = False) -> None:
         total.errors += tally.errors
         total.skipped += tally.skipped
         total.first_error = total.first_error or tally.first_error
+        total.merge_tests(tally.tests)
 
     partitions = int(os.environ.get("TUTOR_PARTITIONS", "2"))
     for root, by_exercise in by_course.items():

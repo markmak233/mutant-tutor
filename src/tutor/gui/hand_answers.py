@@ -34,11 +34,14 @@ import re
 import shutil
 import tempfile
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from tutor.answer_hiding import hides_answers
+from tutor.attempt_records import KIND_RANK
+from tutor.gui import courses
+from tutor.gui.i18n import N_
 from tutor.gui.i18n import gettext_ as _
 
 # Strict ASCII numeric literal: optional sign, digits with optional fraction (or leading
@@ -51,6 +54,13 @@ _MAX_INPUT_LEN = 64
 _PREVIEW_CHARS = 60
 # Form field prefix so constant names like `digest` never collide with hidden fields.
 FIELD_PREFIX = "ans_"
+# Chip text for each constant's outcome word, translated when rendered.
+OUTCOME_LABELS = {
+    "passed": N_("passed"),
+    "failed": N_("failed"),
+    "error": N_("error"),
+    "skipped": N_("skipped"),
+}
 
 
 @dataclass(frozen=True)
@@ -76,6 +86,64 @@ class AnswerSheet:
     def has_editable(self) -> bool:
         """Whether at least one constant can be edited and saved from the page."""
         return any(row.editable for row in self.rows)
+
+
+@dataclass(frozen=True)
+class ConstantResults:
+    """Per-constant outcomes matched from the latest logged test run."""
+
+    time: str  # local timestamp of the run
+    outcomes: dict[str, str]  # constant name -> "passed" | "failed" | "error" | "skipped"
+    changed_since: bool  # True when student.py's digest differs from that run's snapshot
+
+
+def constant_results(sheet: AnswerSheet | None,
+                     attempts: Sequence[courses.Attempt]) -> ConstantResults | None:
+    """Match the newest logged run's per-test outcomes to `sheet`'s constant names.
+
+    Matches `test_<NAME>` (exact or unique case-insensitive), `<NAME>`, and parametrized
+    ids `test_...[<NAME>]`, without reading test_student.py or solutions/. Returns None
+    when no run has recorded per-test outcomes matching any constant on the sheet.
+    """
+    if sheet is None or not sheet.rows:
+        return None
+    latest = next((attempt for attempt in attempts if attempt.tests), None)
+    if latest is None:
+        return None
+    names = [row.name for row in sheet.rows]
+    exact = {name: name for name in names}
+    lower_counts = Counter(name.lower() for name in names)
+    unique_lower = {name.lower(): name for name in names if lower_counts[name.lower()] == 1}
+
+    def match_name(candidate: str) -> str | None:
+        return exact.get(candidate) or unique_lower.get(candidate.lower())
+
+    raw_kinds: dict[str, str] = {}
+    for test_id, kind in latest.tests.items():
+        if kind not in KIND_RANK:
+            continue
+        base, has_bracket, rest = test_id.partition("[")
+        stem = base[5:] if base.startswith("test_") else base
+        target = match_name(stem)
+        if target is None and has_bracket and rest.endswith("]"):
+            target = match_name(rest[:-1].strip("\"'"))
+        if target is None:
+            continue
+        previous = raw_kinds.get(target)
+        if previous is None or KIND_RANK[kind] > KIND_RANK[previous]:
+            raw_kinds[target] = kind
+    if not raw_kinds:
+        return None
+    outcomes = {name: ("error" if kind == "errors" else kind)
+                for name, kind in raw_kinds.items()}
+    # Failed and errored runs store `code/<batch>/<exercise>/<sha256[:12]>.py`: compare its
+    # 12-hex stem against the current student.py digest so saved-but-untested edits say so.
+    changed_since = False
+    if latest.code:
+        snapshot_hash = Path(latest.code).stem
+        if len(snapshot_hash) == 12:
+            changed_since = not sheet.digest.startswith(snapshot_hash)
+    return ConstantResults(time=latest.time, outcomes=outcomes, changed_since=changed_since)
 
 
 class SaveConflict(Exception):

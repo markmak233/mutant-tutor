@@ -39,12 +39,23 @@ def test_invalid_fields_and_order_are_rejected(tmp_path, event):
 
 def test_call_pass_and_teardown_error_are_both_counted(tmp_path):
     path = report(tmp_path, {"event": "start"},
-                  {"event": "report", "kind": "passed", "error": None},
-                  {"event": "report", "kind": "errors", "error": "test_it: teardown"},
+                  {"event": "report", "kind": "passed", "error": None, "test": "test_it"},
+                  {"event": "report", "kind": "errors", "error": "test_it: teardown",
+                   "test": "test_it"},
                   {"event": "finish", "exitstatus": 1})
     result = read_events(path)
     assert result.tally.passed == result.tally.errors == 1
+    assert result.tally.tests == {"test_it": "errors"}
     assert result.exitstatus == 1
+
+
+@pytest.mark.parametrize("bad_name", ["", 123, "x" * 201])
+def test_malformed_test_names_are_rejected(tmp_path, bad_name):
+    path = report(tmp_path, {"event": "start"},
+                  {"event": "report", "kind": "passed", "error": None, "test": bad_name},
+                  {"event": "finish", "exitstatus": 0})
+    with pytest.raises(ValueError):
+        read_events(path)
 
 
 def test_links_and_oversized_files_do_not_get_read(tmp_path, symlink, monkeypatch):

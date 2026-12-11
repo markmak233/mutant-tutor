@@ -23,7 +23,7 @@ import re
 import shutil
 import sys
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from tutor import container, image_recipe, workspace
@@ -90,6 +90,9 @@ class Attempt:
     skipped: int
     duration_s: float | None
     code: str | None  # the snapshot of the learner's file, relative to attempts/
+    # Optional per-test outcome words (test short name -> passed/failed/errors/skipped),
+    # never error text or expected values.
+    tests: dict[str, str] = field(default_factory=dict)
 
 
 def exercise_attempts(course: Course, batch: str, exercise: str) -> list[Attempt]:
@@ -106,9 +109,19 @@ def exercise_attempts(course: Course, batch: str, exercise: str) -> list[Attempt
                              _count(line, "errors"), _count(line, "skipped"),
                              line.get("duration_s") if isinstance(line.get("duration_s"),
                                                                   (int, float)) else None,
-                             str(line["code"]) if isinstance(line.get("code"), str) else None))
+                             str(line["code"]) if isinstance(line.get("code"), str) else None,
+                             _tests(line)))
     found.sort(key=lambda a: a.time, reverse=True)
     return found
+
+
+def _tests(line: dict) -> dict[str, str]:
+    """Keep only well-formed per-test outcome words from an attempt record."""
+    raw = line.get("tests")
+    if not isinstance(raw, dict):
+        return {}
+    return {k: v for k, v in raw.items()
+            if isinstance(k, str) and v in ("passed", "failed", "errors", "skipped")}
 
 
 def _count(line: dict, key: str) -> int:

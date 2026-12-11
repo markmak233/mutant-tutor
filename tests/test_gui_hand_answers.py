@@ -7,6 +7,7 @@ number validation, concurrent-edit digest checks, and host vs container save not
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -257,3 +258,45 @@ def test_host_course_shows_save_only_and_never_starts_task(root, client, monkeyp
     assert response.status_code == 303
     assert "notice=answers-saved-host" in response.headers["Location"]
     assert b"TOTAL = 42" in student.read_bytes()
+
+
+def test_per_constant_results_match_latest_run_and_flag_stale_edits(root, client):
+    student = root / "demo-course" / "batches" / BATCH / "exercises" / "q1" / "student.py"
+    snap_hash = hashlib.sha256(student.read_bytes()).hexdigest()[:12]
+    attempts_file = root / "demo-course" / "attempts" / "attempts.jsonl"
+
+    # Older records without `tests` leave the two-column table intact.
+    _write(attempts_file, json.dumps({
+        "time": "2026-12-11T20:00:00", "batch": BATCH, "exercise": "q1",
+        "result": "failed", "passed": 1, "failed": 1, "first_error": SECRET,
+    }) + "\n")
+    before_page = client.get(
+        f"/c/demo-course/b/{BATCH}/e/q1/", base_url=BASE).get_data(as_text=True)
+    assert "<th>Result</th>" not in before_page and SECRET not in before_page
+
+    # A newer run with per-test outcomes (exact, lowercase and parametrized) populates chips.
+    _write(attempts_file, json.dumps({
+        "time": "2026-12-11T20:05:00", "batch": BATCH, "exercise": "q1",
+        "result": "failed", "passed": 2, "failed": 1, "first_error": SECRET,
+        "code": f"code/{BATCH}/q1/{snap_hash}.py",
+        "tests": {
+            "test_TOTAL": "failed",
+            "test_delta": "passed",
+            "test_check[RATIO]": "passed",
+            "test_TOTAL_OTHER": "passed",  # must never override TOTAL
+        },
+    }) + "\n")
+    page = client.get(f"/c/demo-course/b/{BATCH}/e/q1/", base_url=BASE).get_data(as_text=True)
+    assert "<th>Result</th>" in page
+    assert "Last run: 2026-12-11 20:05:00." in page
+    assert "changed since then" not in page
+    assert '<span class="chip chip-failed">failed</span>' in page
+    assert '<span class="chip chip-passed">passed</span>' in page
+    assert SECRET not in page
+
+    # Editing student.py afterwards marks the shown results as predating the edit.
+    digest = hashlib.sha256(student.read_bytes()).hexdigest()
+    assert post(client, f"/c/demo-course/b/{BATCH}/e/q1/answers",
+                {"digest": digest, "ans_TOTAL": "10", "ans_DELTA": "-3.5"}).status_code == 303
+    after_edit = client.get(f"/c/demo-course/b/{BATCH}/e/q1/", base_url=BASE).get_data(as_text=True)
+    assert "has changed since then" in after_edit

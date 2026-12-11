@@ -107,8 +107,11 @@ def register(app: Flask) -> None:
         text = courses.question(course, batch, exercise)
         # The file the learner writes in: student.py, or student.c in a C exercise.
         student = student_path(folder).name
-        # On a hand-calculation batch's Question tab, the top-level constants of student.py.
+        # On a hand-calculation batch's Question tab, the top-level constants of student.py
+        # and each constant's pass/fail status from the newest logged run.
         sheet = hand_answers.read_sheet(folder) if tab == "question" else None
+        attempts = courses.exercise_attempts(course, batch, exercise)
+        results = hand_answers.constant_results(sheet, attempts)
         # This exercise's runs: the logged attempts, and the test tasks started from this
         # page (their logs), newest first.
         runs = [t for t in tasks.list_tasks(course.workspace.root)
@@ -127,7 +130,9 @@ def register(app: Flask) -> None:
                                answer_values=answer_values or {},
                                answer_problems=answer_problems or [],
                                answer_prefix=hand_answers.FIELD_PREFIX,
-                               attempts=courses.exercise_attempts(course, batch, exercise),
+                               constant_results=results,
+                               outcome_labels=hand_answers.OUTCOME_LABELS,
+                               attempts=attempts,
                                test_tasks=runs,
                                labels=STATUS_LABELS, student=student,
                                # "Run my tests" only where tutor test works: a container

@@ -7,7 +7,8 @@
   constants in `student.py` (empty writes `None`; expressions stay read-only for VS Code,
   and saving refuses to overwrite concurrent file edits). Container courses also get a
   "Save and run my tests" button; host courses save and remind to run `pytest` in the
-  terminal.
+  terminal. Logged runs now record optional per-test pass/fail outcomes in `attempts.jsonl`,
+  and the form shows each constant's result from the latest run alongside its input.
 - **Hand-calculation batches keep their answers hidden in `tutor test` and `tutor.hint`.**
   Both commands run in a temporary copy without the batch's `pytest.ini`, so `tutor test`
   (and the GUI's "Run my tests") printed failing tracebacks with the expected numbers.

@@ -116,10 +116,13 @@
 <p class="muted">{{ answer_sheet.unreadable }}</p>
 {% else %}
 <p class="muted">{{ _("Numbers for the top-level constants in %(student)s (leave a box empty for %(none)s). Expressions stay read-only: edit those in VS Code.", student=code_student, none="<code>None</code>" | safe) }}{% if not in_container %} {{ _("This course runs its tests on the host: after saving, run %(pytest)s in the course's terminal.", pytest="<code>pytest</code>" | safe) }}{% endif %}</p>
+{% if constant_results %}
+<p class="muted">{% if constant_results.changed_since %}{{ _("Last run: %(time)s (%(student)s has changed since then).", time=constant_results.time, student=code_student) }}{% else %}{{ _("Last run: %(time)s.", time=constant_results.time) }}{% endif %}</p>
+{% endif %}
 <form method="post" class="form" action="{{ url_for('save_exercise_answers', name=course.folder, batch=batch.name, exercise=row.id) }}">
   <input type="hidden" name="digest" value="{{ answer_sheet.digest }}">
   <table class="compact">
-    <thead><tr><th>{{ _("Constant") }}</th><th>{{ _("Answer") }}</th></tr></thead>
+    <thead><tr><th>{{ _("Constant") }}</th><th>{{ _("Answer") }}</th>{% if constant_results %}<th>{{ _("Result") }}</th>{% endif %}</tr></thead>
     <tbody>
     {% for item in answer_sheet.rows %}
     <tr>
@@ -130,6 +133,7 @@
       <td><code>{{ item.name }}</code></td>
       <td><code>{{ item.value }}</code> <span class="muted">{{ _("edit in VS Code") }}</span></td>
       {% endif %}
+      {% if constant_results %}{% set outcome = constant_results.outcomes.get(item.name) %}<td>{% if outcome %}{{ chip(outcome, _(outcome_labels[outcome])) }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
     </tr>
     {% endfor %}
     </tbody>

@@ -11,7 +11,8 @@ import hashlib
 import json
 import re
 import warnings
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -21,6 +22,12 @@ from tutor.languages import student_path
 ATTEMPTS_FILE = "attempts.jsonl"
 CODE_DIR = "code"
 _FIRST_ERROR_CHARS = 300
+# Bounds on optional per-test outcome maps (`tests` in attempts.jsonl): enough for any
+# exercise's tests without letting a huge parametrized suite bloat the attempt log.
+MAX_TEST_NAME = 200
+MAX_TESTS = 500
+# Worst outcome wins when one test reports both a call result and a teardown error.
+KIND_RANK = {"passed": 0, "skipped": 1, "failed": 2, "errors": 3}
 # Remove terminal colouring before storing a concise, stable first-error message.
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -34,6 +41,33 @@ class Tally:
     errors: int = 0
     skipped: int = 0
     first_error: str | None = None
+    # Optional per-test outcome words (test short name -> passed/failed/errors/skipped),
+    # never error text or expected values.
+    tests: dict[str, str] = field(default_factory=dict)
+
+    def record_test(self, name: str | None, kind: str) -> None:
+        """Record `kind` for one named test, keeping the severest outcome seen for it."""
+        if not name or len(name) > MAX_TEST_NAME or kind not in KIND_RANK:
+            return
+        if name not in self.tests and len(self.tests) >= MAX_TESTS:
+            return
+        previous = self.tests.get(name)
+        if previous is None or KIND_RANK[kind] > KIND_RANK[previous]:
+            self.tests[name] = kind
+
+    def merge_tests(self, other: Mapping[str, str]) -> None:
+        """Combine per-test outcomes from another file of the same exercise."""
+        for name, kind in other.items():
+            self.record_test(name, kind)
+
+
+def test_name_of(report) -> str | None:
+    """The test item's short name after `::`, or None for a file-level collection report."""
+    nodeid = getattr(report, "nodeid", "")
+    if not isinstance(nodeid, str) or "::" not in nodeid:
+        return None
+    name = nodeid.split("::")[-1]
+    return name if 0 < len(name) <= MAX_TEST_NAME else None
 
 
 def short_error(report) -> str:
@@ -69,6 +103,10 @@ def write_attempt(workspace: Workspace, batch: str, exercise: str, tally: Tally,
         line["stop_reason"] = stop_reason
     if selection:
         line["selection"] = selection
+    if tally.tests:
+        # Optional field: omitted when empty so older callers and synthetic tallies keep
+        # the exact same shape; holds test names and outcome words only, never error text.
+        line["tests"] = dict(tally.tests)
     if result in ("failed", "error"):
         student = student_path(workspace.batches_dir / batch / "exercises" / exercise)
         if code := _snapshot(student, workspace.attempts_dir, batch, exercise, source, suffix):

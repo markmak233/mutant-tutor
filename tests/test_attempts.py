@@ -69,6 +69,7 @@ def test_a_run_in_an_exercise_folder_is_recorded(tmp_path):
     assert line["mode"] == "review"
     assert (line["result"], line["passed"], line["failed"], line["errors"]) == ("failed", 1, 1, 0)
     assert line["first_error"].startswith("test_wrong: AssertionError: adds wrong")
+    assert line["tests"] == {"test_ok": "passed", "test_wrong": "failed"}
 
 
 def test_the_first_error_is_stored_without_terminal_colours():
