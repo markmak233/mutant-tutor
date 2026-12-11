@@ -5,7 +5,9 @@
 - **Hand-calculation answers on the exercise page.** On a batch made with `hide_answers`,
   the exercise page's Question tab shows a "Your answers" form for the top-level numeric
   constants in `student.py` (empty writes `None`; expressions stay read-only for VS Code,
-  and saving refuses to overwrite concurrent file edits).
+  and saving refuses to overwrite concurrent file edits). Container courses also get a
+  "Save and run my tests" button; host courses save and remind to run `pytest` in the
+  terminal.
 - **Hand-calculation batches keep their answers hidden in `tutor test` and `tutor.hint`.**
   Both commands run in a temporary copy without the batch's `pytest.ini`, so `tutor test`
   (and the GUI's "Run my tests") printed failing tracebacks with the expected numbers.

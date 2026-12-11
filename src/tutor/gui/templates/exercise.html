@@ -115,7 +115,7 @@
 {% if answer_sheet.unreadable %}
 <p class="muted">{{ answer_sheet.unreadable }}</p>
 {% else %}
-<p class="muted">{{ _("Numbers for the top-level constants in %(student)s (leave a box empty for %(none)s). Expressions stay read-only: edit those in VS Code.", student=code_student, none="<code>None</code>" | safe) }}</p>
+<p class="muted">{{ _("Numbers for the top-level constants in %(student)s (leave a box empty for %(none)s). Expressions stay read-only: edit those in VS Code.", student=code_student, none="<code>None</code>" | safe) }}{% if not in_container %} {{ _("This course runs its tests on the host: after saving, run %(pytest)s in the course's terminal.", pytest="<code>pytest</code>" | safe) }}{% endif %}</p>
 <form method="post" class="form" action="{{ url_for('save_exercise_answers', name=course.folder, batch=batch.name, exercise=row.id) }}">
   <input type="hidden" name="digest" value="{{ answer_sheet.digest }}">
   <table class="compact">
@@ -136,7 +136,12 @@
   </table>
   {% if answer_sheet.has_editable %}
   <div class="actions">
-    <button type="submit" class="primary">{{ _("Save answers") }}</button>
+    {% if in_container %}
+    <button type="submit" name="after" value="test" class="primary">{{ _("Save and run my tests") }}</button>
+    <button type="submit" name="after" value="save">{{ _("Save answers") }}</button>
+    {% else %}
+    <button type="submit" name="after" value="save" class="primary">{{ _("Save answers") }}</button>
+    {% endif %}
   </div>
   {% else %}
   <p class="muted">{{ _("Every constant here is an expression: edit %(student)s in VS Code.", student=code_student) }}</p>

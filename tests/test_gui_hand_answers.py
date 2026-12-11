@@ -13,7 +13,7 @@ import pytest
 
 pytest.importorskip("flask")  # the `gui` extra
 
-from tutor.gui import hand_answers  # noqa: E402
+from tutor.gui import courses, hand_answers, tasks  # noqa: E402
 from tutor.gui.app import create_app  # noqa: E402
 
 TOKEN = "test-token"
@@ -195,3 +195,65 @@ def test_broken_syntax_in_student_py_renders_cleanly_without_500(root, client):
     response = client.get(f"/c/demo-course/b/{BATCH}/e/q1/", base_url=BASE)
     assert response.status_code == 200
     assert "syntax error" in response.get_data(as_text=True)
+
+
+def test_save_and_run_my_tests_saves_first_and_starts_container_task(root, client, monkeypatch):
+    monkeypatch.setattr(courses, "container_problem", lambda course: None)
+    started = []
+    student = root / "demo-course" / "batches" / BATCH / "exercises" / "q1" / "student.py"
+
+    def fake_start(course_root, title, commands, env, meta=None):
+        # By the time the task starts, the saved numbers must already be on disk.
+        assert b"TOTAL = 25.5" in student.read_bytes()
+        started.append((title, commands, meta))
+        return tasks.Task("20261211-200000-abcdef", course_root, title, "running", "", None,
+                          commands, [], 1, meta or {})
+
+    monkeypatch.setattr(tasks, "start", fake_start)
+
+    page = client.get(f"/c/demo-course/b/{BATCH}/e/q1/", base_url=BASE).get_data(as_text=True)
+    assert "Save and run my tests" in page and "Save answers" in page
+
+    # Invalid input must never start the test task.
+    digest = hashlib.sha256(student.read_bytes()).hexdigest()
+    bad = post(client, f"/c/demo-course/b/{BATCH}/e/q1/answers",
+               {"digest": digest, "ans_TOTAL": "oops", "ans_DELTA": "1", "after": "test"})
+    assert bad.status_code == 400 and started == []
+
+    # Valid input saves student.py and starts `tutor test` in the container.
+    ok = post(client, f"/c/demo-course/b/{BATCH}/e/q1/answers",
+              {"digest": digest, "ans_TOTAL": "25.5", "ans_DELTA": "1", "after": "test"})
+    assert ok.status_code == 303
+    assert ok.headers["Location"] == "/c/demo-course/tasks/20261211-200000-abcdef/"
+    title, (command,), meta = started[0]
+    assert title == "Run my tests: q1"
+    assert command[1:] == ["-m", "tutor", "test", str(student.parent.resolve())]
+    assert meta == {"kind": "learner-test", "batch": BATCH, "exercise": "q1"}
+
+    # If Docker is stopped, saving still succeeds and the notice explains why nothing ran.
+    monkeypatch.setattr(courses, "container_problem", lambda course: "docker-stopped")
+    digest2 = hashlib.sha256(student.read_bytes()).hexdigest()
+    stopped = post(client, f"/c/demo-course/b/{BATCH}/e/q1/answers",
+                   {"digest": digest2, "ans_TOTAL": "30", "ans_DELTA": "1", "after": "test"})
+    assert stopped.status_code == 303
+    assert stopped.headers["Location"].endswith("/e/q1/?notice=docker-stopped")
+    assert b"TOTAL = 30" in student.read_bytes()
+    assert len(started) == 1
+
+
+def test_host_course_shows_save_only_and_never_starts_task(root, client, monkeypatch):
+    toml = root / "demo-course" / "workspace.toml"
+    _write(toml, 'course = "demo"\n[requires]\npython = "3.11"\n[isolation]\nrunner = "host"\n')
+    monkeypatch.setattr(tasks, "start", lambda *a, **k: pytest.fail("nothing may start"))
+
+    page = client.get(f"/c/demo-course/b/{BATCH}/e/q1/", base_url=BASE).get_data(as_text=True)
+    assert "Save answers" in page and "Save and run my tests" not in page
+    assert "<code>pytest</code>" in page
+
+    student = root / "demo-course" / "batches" / BATCH / "exercises" / "q1" / "student.py"
+    digest = hashlib.sha256(student.read_bytes()).hexdigest()
+    response = post(client, f"/c/demo-course/b/{BATCH}/e/q1/answers",
+                    {"digest": digest, "ans_TOTAL": "42", "ans_DELTA": "0", "after": "test"})
+    assert response.status_code == 303
+    assert "notice=answers-saved-host" in response.headers["Location"]
+    assert b"TOTAL = 42" in student.read_bytes()

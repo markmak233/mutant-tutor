@@ -142,11 +142,23 @@ def register(app: Flask) -> None:
                                rating_points=ratings.POINTS,
                                remark_max=ratings.REMARK_MAX), status
 
+    def start_learner_tests(course, batch: str, row, folder, back: str):
+        """Start `tutor test <folder>` in the course image as a task, or bounce back with the
+        reason it cannot run (a host course, Docker stopped, or a missing image)."""
+        if environment.runner(course) != "container":
+            return redirect(f"{back}?notice=tests-host-course", code=303)
+        if problem := courses.container_problem(course):
+            return redirect(f"{back}?notice={problem}", code=303)
+        command = [courses.task_python(course), "-m", "tutor", "test", str(folder)]
+        return start_task(course, f"Run my tests: {row.id}", [command],
+                          meta={"kind": "learner-test", "batch": batch, "exercise": row.id})
+
     @app.post("/c/<name>/b/<batch>/e/<exercise>/answers")
     def save_exercise_answers(name: str, batch: str, exercise: str):
         """Write the numbers from the Your answers form into student.py (gui/hand_answers.py),
-        replacing only the editable constant values and refusing if the file changed."""
-        course, _, _, folder = exercise_or_404(name, batch, exercise)
+        replacing only the editable constant values and refusing if the file changed. When
+        `after=test` on a container course, start the learner test task right after saving."""
+        course, _, row, folder = exercise_or_404(name, batch, exercise)
         try:
             problems = hand_answers.save_answers(
                 folder, request.form.get("digest", ""), request.form)
@@ -160,10 +172,12 @@ def register(app: Flask) -> None:
             values = hand_answers.form_values(request.form, sheet) if sheet else {}
             return exercise_page(name, batch, exercise, "question",
                                  answer_values=values, answer_problems=problems, status=400)
-        notice = ("answers-saved" if environment.runner(course) == "container"
-                  else "answers-saved-host")
         back = url_for("exercise", name=name, batch=batch, exercise=exercise)
-        return redirect(f"{back}?notice={notice}", code=303)
+        if environment.runner(course) != "container":
+            return redirect(f"{back}?notice=answers-saved-host", code=303)
+        if request.form.get("after") == "test":
+            return start_learner_tests(course, batch, row, folder, back)
+        return redirect(f"{back}?notice=answers-saved", code=303)
 
     @app.post("/c/<name>/b/<batch>/e/<exercise>/rate")
     def rate_exercise(name: str, batch: str, exercise: str):
@@ -193,13 +207,7 @@ def register(app: Flask) -> None:
         its log, where the failures are; one that passes goes back to the exercise."""
         course, _, row, folder = exercise_or_404(name, batch, exercise)
         back = url_for("exercise", name=name, batch=batch, exercise=exercise)
-        if environment.runner(course) != "container":
-            return redirect(f"{back}?notice=tests-host-course", code=303)
-        if problem := courses.container_problem(course):
-            return redirect(f"{back}?notice={problem}", code=303)
-        command = [courses.task_python(course), "-m", "tutor", "test", str(folder)]
-        return start_task(course, f"Run my tests: {row.id}", [command],
-                          meta={"kind": "learner-test", "batch": batch, "exercise": exercise})
+        return start_learner_tests(course, batch, row, folder, back)
 
     @app.post("/c/<name>/b/<batch>/e/<exercise>/hint")
     def hint_exercise(name: str, batch: str, exercise: str):

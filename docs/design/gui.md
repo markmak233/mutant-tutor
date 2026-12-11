@@ -439,7 +439,10 @@ late; the adaptive review screens can be built with it.
     numbers (integer, decimal, scientific notation; empty writes `None`) and writes back the
     parsed number's canonical Python literal, replacing only the editable value byte spans via a
     hidden sibling temp file after checking the SHA-256 digest of `student.py` from when the
-    form rendered (HTTP 409 if VS Code changed the file meanwhile). Nothing of `solutions/` or
+    form rendered (HTTP 409 if VS Code changed the file meanwhile). On a container course,
+    "Save and run my tests" saves `student.py` and starts the same `learner-test` task as
+    "Run my tests in the container"; on a host course, the form offers "Save answers" only and
+    reminds the learner to run `pytest` in the course's terminal. Nothing of `solutions/` or
     `test_student.py` is read, and `style.css` is untouched (demo courses have no `hide_answers`
     batch, so `docs/images/` stays current).
 - An "Open folder" button next to it (owner, 2026-11-05) on course, batch and exercise pages
