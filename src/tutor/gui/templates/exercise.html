@@ -104,6 +104,46 @@
 <h1>{{ row.title }}</h1>
 <p>{{ _("No question.md: the question is %(where)s of %(student)s.", where=question_in, student=code_student) }}</p>
 {% endif %}
+{% if tab == "question" and answer_sheet %}
+{# Hand-calculation exercises (gui/hand_answers.py): top-level constants of student.py on a
+   batch made with hide_answers. Expressions stay read-only so code edited in VS Code is
+   never overwritten, and saving checks the file's SHA-256 digest first. #}
+<h2 id="your-answers">{{ _("Your answers") }}</h2>
+{% if answer_problems %}
+<ul class="notice notice-bad form-problems">{% for line in answer_problems %}<li>{{ line }}</li>{% endfor %}</ul>
+{% endif %}
+{% if answer_sheet.unreadable %}
+<p class="muted">{{ answer_sheet.unreadable }}</p>
+{% else %}
+<p class="muted">{{ _("Numbers for the top-level constants in %(student)s (leave a box empty for %(none)s). Expressions stay read-only: edit those in VS Code.", student=code_student, none="<code>None</code>" | safe) }}</p>
+<form method="post" class="form" action="{{ url_for('save_exercise_answers', name=course.folder, batch=batch.name, exercise=row.id) }}">
+  <input type="hidden" name="digest" value="{{ answer_sheet.digest }}">
+  <table class="compact">
+    <thead><tr><th>{{ _("Constant") }}</th><th>{{ _("Answer") }}</th></tr></thead>
+    <tbody>
+    {% for item in answer_sheet.rows %}
+    <tr>
+      {% if item.editable %}
+      <td><label for="ans-{{ item.name }}"><code>{{ item.name }}</code></label></td>
+      <td><input type="text" id="ans-{{ item.name }}" name="{{ answer_prefix }}{{ item.name }}" dir="ltr" inputmode="decimal" autocomplete="off" placeholder="None" value="{{ answer_values.get(item.name, item.value) }}"></td>
+      {% else %}
+      <td><code>{{ item.name }}</code></td>
+      <td><code>{{ item.value }}</code> <span class="muted">{{ _("edit in VS Code") }}</span></td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if answer_sheet.has_editable %}
+  <div class="actions">
+    <button type="submit" class="primary">{{ _("Save answers") }}</button>
+  </div>
+  {% else %}
+  <p class="muted">{{ _("Every constant here is an expression: edit %(student)s in VS Code.", student=code_student) }}</p>
+  {% endif %}
+</form>
+{% endif %}
+{% endif %}
 {# This exercise's runs, so the record is here and not only on the course page (owner,
    2026-11-10): every logged attempt (attempts.jsonl), and the "Run my tests" tasks with
    their logs. Never the first error (courses.Attempt): a task's log has it. #}

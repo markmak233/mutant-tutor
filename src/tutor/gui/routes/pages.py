@@ -1,6 +1,6 @@
 """Read-only pages (the courses, a course, a batch, an exercise) and the actions on
-them: open a folder or VS Code, run the learner's tests, rate a passed exercise, and
-validate a batch.
+them: open a folder or VS Code, save hand-calculation answers, run the learner's tests,
+rate a passed exercise, and validate a batch.
 
 Routes are registered on the app by `register` (see gui/routes/__init__.py)."""
 
@@ -15,6 +15,7 @@ from tutor.gui import (
     courses,
     environment,
     generation,
+    hand_answers,
     hints_page,
     lectures,
     plan_items,
@@ -97,13 +98,17 @@ def register(app: Flask) -> None:
         hint task) can land on it without a script."""
         return exercise_page(name, batch, exercise, "hints")
 
-    def exercise_page(name: str, batch: str, exercise: str, tab: str):
+    def exercise_page(name: str, batch: str, exercise: str, tab: str, *,
+                      answer_values: dict[str, str] | None = None,
+                      answer_problems: list[str] | None = None, status: int = 200):
         course, view, row, folder = exercise_or_404(name, batch, exercise)
         # The stored rating fills the form in, so changing it starts from what was given.
         rating = ratings.find(course.workspace.root, batch, exercise)
         text = courses.question(course, batch, exercise)
         # The file the learner writes in: student.py, or student.c in a C exercise.
         student = student_path(folder).name
+        # On a hand-calculation batch's Question tab, the top-level constants of student.py.
+        sheet = hand_answers.read_sheet(folder) if tab == "question" else None
         # This exercise's runs: the logged attempts, and the test tasks started from this
         # page (their logs), newest first.
         runs = [t for t in tasks.list_tasks(course.workspace.root)
@@ -118,6 +123,10 @@ def register(app: Flask) -> None:
                                hints_given=hints_page.given(course, batch, exercise),
                                hint_model=after_checks.role_model(course, "hint"),
                                question=rendering.question_html(text) if text else None,
+                               answer_sheet=sheet,
+                               answer_values=answer_values or {},
+                               answer_problems=answer_problems or [],
+                               answer_prefix=hand_answers.FIELD_PREFIX,
                                attempts=courses.exercise_attempts(course, batch, exercise),
                                test_tasks=runs,
                                labels=STATUS_LABELS, student=student,
@@ -130,7 +139,31 @@ def register(app: Flask) -> None:
                                             if compiled.of_suffix(student_path(folder).suffix)
                                             else "the docstring"),
                                rating=rating, can_rate=ratings.can_rate(row.status, rating),
-                               rating_points=ratings.POINTS, remark_max=ratings.REMARK_MAX)
+                               rating_points=ratings.POINTS,
+                               remark_max=ratings.REMARK_MAX), status
+
+    @app.post("/c/<name>/b/<batch>/e/<exercise>/answers")
+    def save_exercise_answers(name: str, batch: str, exercise: str):
+        """Write the numbers from the Your answers form into student.py (gui/hand_answers.py),
+        replacing only the editable constant values and refusing if the file changed."""
+        course, _, _, folder = exercise_or_404(name, batch, exercise)
+        try:
+            problems = hand_answers.save_answers(
+                folder, request.form.get("digest", ""), request.form)
+        except FileNotFoundError:
+            abort(404, N_("This exercise does not take hand-calculation answers."))
+        except hand_answers.SaveConflict as e:
+            return exercise_page(name, batch, exercise, "question",
+                                 answer_problems=[str(e)], status=e.status)
+        if problems:
+            sheet = hand_answers.read_sheet(folder)
+            values = hand_answers.form_values(request.form, sheet) if sheet else {}
+            return exercise_page(name, batch, exercise, "question",
+                                 answer_values=values, answer_problems=problems, status=400)
+        notice = ("answers-saved" if environment.runner(course) == "container"
+                  else "answers-saved-host")
+        back = url_for("exercise", name=name, batch=batch, exercise=exercise)
+        return redirect(f"{back}?notice={notice}", code=303)
 
     @app.post("/c/<name>/b/<batch>/e/<exercise>/rate")
     def rate_exercise(name: str, batch: str, exercise: str):

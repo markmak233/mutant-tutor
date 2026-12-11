@@ -44,6 +44,11 @@ NOTICES = {
     # The exercise page's rating form (gui/ratings.py).
     "rating-saved": ("ok", N_("Rating saved in ratings.jsonl (the file before is "
                            "ratings.jsonl.bak).")),
+    # The exercise page's hand-calculation answers form (gui/hand_answers.py).
+    "answers-saved": ("ok", N_("Answers saved in student.py.")),
+    "answers-saved-host": ("ok", N_("Answers saved in student.py. This course runs its tests on "
+                                 "the host: run pytest in the exercise folder from the course's "
+                                 "terminal.")),
     "rating-incomplete": ("bad", N_("Nothing was saved: answer yes or no on all four points.")),
     "rating-not-passed": ("bad", N_("Nothing was saved: an exercise is rated once its tests "
                                  "have passed in a logged run.")),

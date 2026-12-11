@@ -199,6 +199,9 @@ gaps. Each was decided by the owner; change one only with the owner.
   code editor, a different product from a tutor that leaves solving to the IDE. Practice
   batches stay free of exam pressure (a write-everything-before-the-first-test-run rule
   was turned down, 2026-10-24).
+  (Exception, owner 2026-12-11: on a hand-calculation batch's exercise page, a form fills
+  in the top-level numeric constants of `student.py`; not a code editor, and any expression
+  stays read-only for the IDE — see [gui.md](gui.md).)
 - No RAG in exercise generation (owner, 2026-11-03): generation sends the whole lecture. Same 12
   items, a rule fixed first: the whole lecture had 8 VALID at the first try, 7 exercises the judge
   finds fully fine and 5 serious flags; perfect retrieval 7, 5 and 10; hybrid + neighbours 4, 3 and

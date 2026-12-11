@@ -1,0 +1,309 @@
+"""Read and write top-level numeric constants in a hand-calculation exercise's student.py.
+
+On a batch generated with `hide_answers` (hand-calculation exercises), the learner works
+numbers out by hand and writes them into `student.py` as named top-level constants, each
+starting as `None` (docs/design/generation.md, "Hand-calculation exercises"). The exercise
+page shows an input row per constant so the learner can fill in numbers without opening
+VS Code, an explicit exception to "Solving stays in the IDE" (docs/design/gui.md).
+
+Safety and scope boundaries:
+- Only exercises whose batch hides answers (`tutor.answer_hiding.hides_answers`) and that
+  have a plain `student.py` file get a sheet; `solutions/` and `test_student.py` are never
+  read.
+- Only single-name top-level assignments (`NAME = ...` or `NAME: T = ...`, public names
+  not starting with `_`, assigned once at top level) whose value is `None` or a finite
+  numeric literal (optional unary `+` or `-`, never `bool`) are editable. Constants whose
+  value is an expression (code written in the IDE to compute an answer) are shown
+  read-only and their bytes are never touched.
+- Every submitted input must be blank (written back as `None`) or match `_NUMBER_RE` and
+  parse to a finite `int` or `float`; the parsed number's canonical Python literal is
+  written back, so arbitrary code can never enter `student.py`.
+- Saving requires the SHA-256 hex digest of `student.py` from when the form rendered,
+  replaces only the editable value byte spans (leaving docstrings, comments, expressions
+  and line endings byte-for-byte untouched), checks the result with `ast.parse`, and
+  writes a hidden sibling temporary file before replacing `student.py`.
+"""
+
+from __future__ import annotations
+
+import ast
+import hashlib
+import math
+import os
+import re
+import shutil
+import tempfile
+from collections import Counter
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from tutor.answer_hiding import hides_answers
+from tutor.gui.i18n import gettext_ as _
+
+# Strict ASCII numeric literal: optional sign, digits with optional fraction (or leading
+# dot + digits), and optional scientific exponent. Rejects underscores, hex/octal/binary
+# prefixes, NaN/Inf words, full-width digits, whitespace inside the number and expressions.
+_NUMBER_RE = re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
+# Bounds an input box's length so pasting huge digit runs cannot stall int conversion.
+_MAX_INPUT_LEN = 64
+# How much of a read-only expression is shown next to its constant name on one line.
+_PREVIEW_CHARS = 60
+# Form field prefix so constant names like `digest` never collide with hidden fields.
+FIELD_PREFIX = "ans_"
+
+
+@dataclass(frozen=True)
+class ConstantRow:
+    """One top-level constant assignment in student.py, in source order."""
+
+    name: str
+    editable: bool  # True when the value is None or a finite number literal, assigned once
+    value: str  # pre-filled input text ("" for None), or a one-line preview when read-only
+    start: int  # start UTF-8 byte offset of the value expression in student.py
+    end: int  # end UTF-8 byte offset of the value expression in student.py
+
+
+@dataclass(frozen=True)
+class AnswerSheet:
+    """The parsed constants of student.py and its SHA-256 digest at read time."""
+
+    digest: str
+    rows: list[ConstantRow]
+    unreadable: str | None = None  # set when student.py has a syntax or UTF-8 error
+
+    @property
+    def has_editable(self) -> bool:
+        """Whether at least one constant can be edited and saved from the page."""
+        return any(row.editable for row in self.rows)
+
+
+class SaveConflict(Exception):
+    """student.py changed on disk (or could not be written) since the form was rendered."""
+
+    def __init__(self, message: str, status: int = 409):
+        super().__init__(message)
+        self.status = status
+
+
+def _student_file(exercise_dir: Path) -> Path | None:
+    """The exercise's plain student.py when its batch hides answers; None otherwise."""
+    if not hides_answers(exercise_dir):
+        return None
+    path = exercise_dir / "student.py"
+    if path.is_symlink() or not path.is_file():
+        return None
+    return path
+
+
+def _line_starts(raw: bytes) -> list[int]:
+    """0-indexed byte offset where each 1-indexed AST line begins in `raw`.
+    `bytes.splitlines(keepends=True)` splits on `\\n`, `\\r\\n` and `\\r` only, matching
+    Python's tokenizer, and AST column offsets are UTF-8 byte offsets within each line."""
+    starts = [0]
+    for line in raw.splitlines(keepends=True):
+        starts.append(starts[-1] + len(line))
+    return starts
+
+
+def _top_assignments(tree: ast.Module) -> list[tuple[str, ast.expr]]:
+    """Public single-target top-level assignments (`X = v` and `X: T = v`), in order."""
+    found: list[tuple[str, ast.expr]] = []
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
+            if isinstance(target, ast.Name) and not target.id.startswith("_"):
+                found.append((target.id, node.value))
+        elif (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+              and node.simple == 1 and node.value is not None
+              and not node.target.id.startswith("_")):
+            found.append((node.target.id, node.value))
+    return found
+
+
+def _literal_number(node: ast.expr) -> int | float | None:
+    """The finite int or float of a numeric literal AST node (with optional unary +/-),
+    or None when `node` is any other expression (including bool, None or overflowed inf)."""
+    sign = 1
+    inner = node
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        sign = -1 if isinstance(node.op, ast.USub) else 1
+        inner = node.operand
+    if (isinstance(inner, ast.Constant) and isinstance(inner.value, (int, float))
+            and not isinstance(inner.value, bool) and math.isfinite(inner.value)):
+        return sign * inner.value
+    return None
+
+
+def _format_number(value: int | float) -> str:
+    """Canonical Python literal text for a finite int or float."""
+    if isinstance(value, int):
+        return "0" if value == 0 else str(value)
+    return "0.0" if value == 0.0 else repr(value)
+
+
+def _preview(source: str) -> str:
+    """Collapse a read-only expression onto one short line for display."""
+    flat = " ".join(source.split())
+    if len(flat) <= _PREVIEW_CHARS:
+        return flat
+    return flat[:_PREVIEW_CHARS - 1] + "…"
+
+
+def read_sheet(exercise_dir: Path) -> AnswerSheet | None:
+    """Parse student.py's top-level constants for a hand-calculation batch; None when the
+    exercise is not in a hand-calculation batch or has no top-level constants to show."""
+    path = _student_file(exercise_dir)
+    if path is None:
+        return None
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return None
+    digest = hashlib.sha256(raw).hexdigest()
+    try:
+        raw.decode("utf-8")
+        tree = ast.parse(raw)
+    except (UnicodeDecodeError, SyntaxError):
+        return AnswerSheet(
+            digest=digest, rows=[],
+            unreadable=_("student.py has a syntax error: fix it in VS Code, then reload "
+                         "this page."))
+    candidates = _top_assignments(tree)
+    if not candidates:
+        return None
+    # A name assigned more than once at top level is left read-only so saving is unambiguous.
+    counts = Counter(name for name, _ in candidates)
+    starts = _line_starts(raw)
+    rows: list[ConstantRow] = []
+    for name, node in candidates:
+        start = starts[node.lineno - 1] + node.col_offset
+        end = starts[node.end_lineno - 1] + node.end_col_offset
+        text = raw[start:end].decode("utf-8").strip()
+        if counts[name] > 1:
+            rows.append(ConstantRow(name, False, _preview(text), start, end))
+            continue
+        if isinstance(node, ast.Constant) and node.value is None:
+            rows.append(ConstantRow(name, True, "", start, end))
+            continue
+        number = _literal_number(node)
+        if number is not None:
+            # Keep the learner's spelling (e.g. "0.50", "1e-4") when it already matches our
+            # input grammar; normalize spellings with underscores ("1_000") so re-saving works.
+            shown = text if (_NUMBER_RE.match(text) and len(text) <= _MAX_INPUT_LEN) else (
+                _format_number(number))
+            rows.append(ConstantRow(name, True, shown, start, end))
+            continue
+        rows.append(ConstantRow(name, False, _preview(text), start, end))
+    return AnswerSheet(digest=digest, rows=rows)
+
+
+def parse_input(raw_input: str) -> str:
+    """Turn one form box's text into the canonical Python literal to write (`None`, an int
+    literal or a finite float literal). Raises ValueError on anything else."""
+    # Surrounding spaces or tabs from pasting out of a calculator are stripped; newlines
+    # or other characters fail _NUMBER_RE below.
+    cleaned = raw_input.strip(" \t")
+    if not cleaned:
+        return "None"
+    if len(cleaned) > _MAX_INPUT_LEN or not _NUMBER_RE.match(cleaned):
+        raise ValueError("not a number")
+    if "." not in cleaned and "e" not in cleaned and "E" not in cleaned:
+        return _format_number(int(cleaned))
+    number = float(cleaned)
+    if not math.isfinite(number):
+        raise ValueError("not finite")
+    return _format_number(number)
+
+
+def form_values(form: Mapping[str, str], sheet: AnswerSheet) -> dict[str, str]:
+    """Extract {constant_name: submitted_text} for each editable row in `sheet`."""
+    return {row.name: form.get(f"{FIELD_PREFIX}{row.name}", "")
+            for row in sheet.rows if row.editable}
+
+
+def save_answers(exercise_dir: Path, digest: str,
+                 form: Mapping[str, str]) -> list[str]:
+    """Validate and atomically write the submitted constants into student.py.
+
+    Returns an empty list on success, or a list of per-field problem messages (HTTP 400,
+    file untouched). Raises SaveConflict (HTTP 409) when student.py changed since `digest`
+    or cannot be parsed/written, and FileNotFoundError when the exercise takes no sheet.
+    """
+    path = _student_file(exercise_dir)
+    if path is None:
+        raise FileNotFoundError("not a hand-calculation exercise")
+    try:
+        raw = path.read_bytes()
+    except OSError as e:
+        raise SaveConflict(_("Nothing was saved: student.py could not be read.")) from e
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise SaveConflict(
+            _("Nothing was saved: student.py changed outside this page since it opened. "
+              "The current values from the file are shown below."))
+    sheet = read_sheet(exercise_dir)
+    if sheet is None or sheet.unreadable or not sheet.has_editable:
+        raise SaveConflict(
+            _("Nothing was saved: student.py has no editable constants to save."))
+
+    replacements: list[tuple[int, int, bytes]] = []
+    problems: list[str] = []
+    for row in sheet.rows:
+        if not row.editable:
+            continue
+        given = form.get(f"{FIELD_PREFIX}{row.name}", "")
+        try:
+            literal = parse_input(given)
+        except ValueError:
+            problems.append(
+                _("%(name)s: enter a finite number (such as 12, -3.5 or 1.2e-4), or leave "
+                  "it empty for None.") % {"name": row.name})
+            continue
+        replacements.append((row.start, row.end, literal.encode("utf-8")))
+    if problems:
+        return problems
+
+    # Stitch unchanged slices around the editable value spans in forward byte order.
+    pieces: list[bytes] = []
+    cursor = 0
+    for start, end, literal_bytes in replacements:
+        pieces.append(raw[cursor:start])
+        pieces.append(literal_bytes)
+        cursor = end
+    pieces.append(raw[cursor:])
+    updated = b"".join(pieces)
+    if updated == raw:
+        return []
+    try:
+        ast.parse(updated)
+    except SyntaxError as e:
+        raise SaveConflict(_("Nothing was saved: the updated file failed a syntax check.")) from e
+    _atomic_write(path, updated)
+    return []
+
+
+def _atomic_write(path: Path, data: bytes) -> None:
+    """Write `data` to a hidden sibling temp file, sync it, preserve `path`'s mode and
+    replace `path` atomically so an interrupted write never truncates student.py."""
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+                mode="wb", dir=path.parent, prefix=".student.py.", suffix=".tmp",
+                delete=False) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            shutil.copymode(path, tmp_path)
+        except OSError:
+            pass
+        os.replace(tmp_path, path)
+        tmp_path = None
+    except OSError as e:
+        raise SaveConflict(
+            _("Nothing was saved: student.py could not be written. If it is locked by "
+              "another program, close it and try again.")) from e
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)

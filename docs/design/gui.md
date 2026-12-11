@@ -425,8 +425,23 @@ late; the adaptive review screens can be built with it.
   the course folder and not the exercise's, since the course's `.vscode` settings put its venv
   in the terminal; VS Code reuses a window that has the folder open. `code` is looked up on
   PATH, then inside the macOS app (not on PATH here). JetBrains has its own launcher, later.
-  The GUI never runs the learner's tests; the IDE terminal's `tutor test` and ordinary host
-  `pytest` both use the shared attempts writer.
+  On a container course, "Run my tests in the container" (owner, 2026-11-10) starts `tutor test`
+  as a task; it, the IDE terminal's `tutor test`, and ordinary host `pytest` all use the shared
+  attempts writer (a host course still runs `pytest` in the terminal).
+  - Exception: hand-calculation answers in the GUI (owner, 2026-12-11, `gui/hand_answers.py`).
+    On a batch made with `hide_answers` (`tutor.answer_hiding.hides_answers`), the exercise
+    page's Question tab shows a "Your answers" form with one row per public single-target
+    top-level assignment (`NAME = ...` or `NAME: T = ...`) in `student.py`. Constants whose
+    value is `None` or a finite numeric literal (optional unary `+` or `-`, never `bool`) get a
+    number input pre-filled with the current value; constants whose value is an expression (code
+    written in the IDE to compute the number) or assigned more than once at top level are shown
+    read-only as "edit in VS Code" and never touched. Each input accepts only finite ASCII
+    numbers (integer, decimal, scientific notation; empty writes `None`) and writes back the
+    parsed number's canonical Python literal, replacing only the editable value byte spans via a
+    hidden sibling temp file after checking the SHA-256 digest of `student.py` from when the
+    form rendered (HTTP 409 if VS Code changed the file meanwhile). Nothing of `solutions/` or
+    `test_student.py` is read, and `style.css` is untouched (demo courses have no `hide_answers`
+    batch, so `docs/images/` stays current).
 - An "Open folder" button next to it (owner, 2026-11-05) on course, batch and exercise pages
   shows the folder in Finder or Explorer. Only paths inside the workspace, and never a way
   into `solutions/`: a batch's button opens its `exercises/`, not the batch folder beside
