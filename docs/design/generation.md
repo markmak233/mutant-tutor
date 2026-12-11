@@ -501,6 +501,17 @@ is set per run, as a code batch of the same course needs its tracebacks, and not
 an exercise as hand calculation. The answers are still in `test_student.py`, and in `first_error` in the
 attempt log. Multiple choice and short answer are outside this: the validator cannot check them.
 
+Runs in a temporary copy hide them too (owner, 2026-12-11). `tutor test`, the GUI's "Run my tests"
+included, copies only the exercise's files and refuses a pytest configuration among them, so the
+batch's `pytest.ini` never reached the run, and its task log printed each failing test's expected
+value (found reading the code for the GUI answer form; a host pytest without the ini printed
+`Expected: 12.5 ± 0.0125`). `tutor.answer_hiding` now says whether an exercise's batch hides its
+answers (its `pytest.ini` has `--tb=no` in `addopts`, or its `run.json` has `hide_answers`; either is
+enough), and `tutor test` then adds `--tb=no -rN -v` itself. `tutor.hint` keeps the full output for
+its own matching (a mutant is matched by the values its tests print), but its last layer names the
+failing tests instead of quoting the first error. Its model layer still sends the output, expected
+values included, to the `hint` model; open, for the owner.
+
 ## Prompt layout for caching
 
 Decided 2026-11-03 (owner): every prompt is designed for a high cache hit rate where conditions

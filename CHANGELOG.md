@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Hand-calculation batches keep their answers hidden in `tutor test` and `tutor.hint`.**
+  Both commands run in a temporary copy without the batch's `pytest.ini`, so `tutor test`
+  (and the GUI's "Run my tests") printed failing tracebacks with the expected numbers.
+  `tutor test` now adds `--tb=no -rN -v` on a batch made with `hide_answers`, and
+  `tutor.hint`'s fallback layer names the failing tests without quoting the assertion.
 - **A Concept written apart (off by default).** With the generation setting
   `concept = "apart"`, a learn question's Concept is written by a call of its own, which
   sees the course pages and the knowledge point and not the exercise, so it cannot tell

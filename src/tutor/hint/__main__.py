@@ -13,8 +13,10 @@ certain layer first:
 3. a model's hint, when the workspace names a `hint` model in [llm.roles] (--no-llm skips
    it): your code goes to that model's provider, the solution never does. Asking again
    without changing your code gives a more specific hint, up to level 3.
-Otherwise it shows your first real error and points to hints.md. A batch's mode comes from
-its manifest.json. Each hint is logged in the workspace's attempts.jsonl.
+Otherwise it shows your first real error and points to hints.md; in a hand-calculation
+batch (tutor.answer_hiding) only the names of the failing tests, as the error would print
+the expected value, which is the answer. A batch's mode comes from its manifest.json. Each
+hint is logged in the workspace's attempts.jsonl.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from datetime import datetime
 from pathlib import Path
 
 from tutor import compiled
+from tutor.answer_hiding import hides_answers
 from tutor.attempts import ATTEMPTS_FILE, exercise_of
 from tutor.config import WorkspaceError, load_env, load_workspace
 from tutor.container import ContainerError
@@ -36,7 +39,7 @@ from tutor.hint.rules import Hint, first_rule
 from tutor.languages import student_path
 from tutor.llm import LLMError, config_for, roles
 from tutor.testkit import DEFAULT_PARTITIONS, PARTITIONS_ENV
-from tutor.validation.checks import failure_excerpt
+from tutor.validation.checks import failure_blocks, failure_excerpt
 from tutor.validation.exercise import TEST_FILE, ExerciseError, load_exercise
 
 
@@ -129,9 +132,17 @@ def hint_for(exercise_dir: Path, run_tests=run_pytest, say=print,
             # first error. The key records why in attempts.jsonl.
             key = f"llm-{e.kind}"
             note = f" (no model hint: {e})" if e.kind == "error" else ""
+    more = "\nhints.md has three hints, each more specific than the last."
+    if exercise_dir.parent.name == "exercises" and hides_answers(exercise_dir):
+        # A hand-calculation batch: the error's assertion is the expected number, so
+        # name the failing tests (each one a constant) and nothing they printed.
+        names = [name for name, _ in failure_blocks(result.output)]
+        failing = ", ".join(names) if names else "see which with tutor test or pytest"
+        return Hint("none", key, f"no known mistake matches{note}; the tests that fail: "
+                    + failing + more)
     first = failure_excerpt(result.output, per_test=6, limit=800) or result.output[-800:]
     return Hint("none", key, f"no known mistake matches{note}; your first error:\n" + first
-                + "\nhints.md has three hints, each more specific than the last.")
+                + more)
 
 
 def code_hash(exercise_dir: Path) -> str:

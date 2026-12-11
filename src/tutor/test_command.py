@@ -16,6 +16,7 @@ import warnings
 from pathlib import Path
 
 from tutor import compiled, execution
+from tutor.answer_hiding import hides_answers
 from tutor.attempt_records import Tally, write_attempt
 from tutor.attempt_transport import EVENT_FILE
 from tutor.attempts import exercise_of
@@ -143,12 +144,19 @@ def main(argv: list[str] | None = None, *, run_tests=None) -> int:
             flags = course_flags(exercise, language)
             env[C_FLAGS_ENV] = json.dumps(list(language.default_flags) if flags is None
                                           else flags)
-        options = execution.LearnerOptions(student, args.selection, -1 if args.q else args.v)
+        # A hand-calculation batch hides its expected values: the run prints each test's
+        # name and result only, as the batch's pytest.ini does for an IDE run.
+        hide = hides_answers(exercise)
+        options = execution.LearnerOptions(student, args.selection, -1 if args.q else args.v,
+                                           hide_answers=hide)
         image = image_for(files.values())
         print(f"{workspace.course}: {identity[0]}/{identity[1]}; image {image}; "
               f"limit {args.timeout:g} s; temporary copy", flush=True)
         if args.selection:
             print(f"Selected tests: {args.selection}", flush=True)
+        if hide:
+            print("Hand-calculation batch: each test's name and result only, no expected "
+                  "values.", flush=True)
         print("Checking the course image (Docker may need to wake)...", flush=True)
         result = (run_tests or execution.run_pytest)(
             files, args.timeout, env, learner=options, on_output=_output)

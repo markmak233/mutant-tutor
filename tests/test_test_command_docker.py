@@ -188,3 +188,23 @@ def test_learner_timeout_keeps_partial_progress_and_removes_its_container(course
     left = subprocess.run(["docker", "ps", "-aq", "--filter", f"name=^{names[0]}$"],
                           capture_output=True, encoding="utf-8", timeout=30)
     assert left.returncode == 0 and not left.stdout.strip()
+
+
+def test_hand_calculation_batch_hides_expected_values_in_container(course, capsys):
+    """A hand-calculation batch's pytest.ini never enters the container, yet the run output
+    shows only the test name and result, never the expected number."""
+    root, _ = course
+    batch = root / "batches" / "hidden"
+    exercise = batch / "exercises" / "calc"
+    exercise.mkdir(parents=True, exist_ok=True)
+    (batch / "pytest.ini").write_text("[pytest]\naddopts = --tb=no -rN -v\n", encoding="utf-8")
+    (exercise / "student.py").write_text("TOTAL = None\n", encoding="utf-8")
+    (exercise / "test_student.py").write_text(
+        "import pytest, student\n"
+        "def test_TOTAL():\n"
+        "    assert student.TOTAL == pytest.approx(98765.25)\n",
+        encoding="utf-8")
+    assert main([str(exercise)]) == 1
+    out = capsys.readouterr().out
+    assert "test_TOTAL" in out and "FAILED" in out
+    assert "98765" not in out

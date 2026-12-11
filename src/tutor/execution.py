@@ -139,12 +139,22 @@ class LearnerOptions:
     student_file: str
     selection: str | None = None
     verbosity: int = 0
+    # A hand-calculation batch (tutor.answer_hiding): a failing test's traceback and the
+    # short summary would print the expected value, which is the answer. The batch's own
+    # pytest.ini says so to an IDE run; the temp dir has no such file, so it is said here.
+    hide_answers: bool = False
 
     def arguments(self) -> list[str]:
         args = ["-p", "tutor.attempts", "--capture=tee-sys", "test_student.py"]
         if self.selection:
             args += ["-k", self.selection]
-        args += ["-q"] if self.verbosity < 0 else ["-v"] * self.verbosity
+        verbosity = self.verbosity
+        if self.hide_answers:
+            # The batch ini's options: no tracebacks, no short summary, and each test's
+            # name with its result (-v), the only feedback left, unless -q asked for less.
+            args += ["--tb=no", "-rN"]
+            verbosity = max(verbosity, 1) if verbosity >= 0 else verbosity
+        args += ["-q"] if verbosity < 0 else ["-v"] * verbosity
         return args
 
 
