@@ -140,7 +140,7 @@ def test_host_course_save_reminds_to_run_pytest_in_terminal(root, client):
 
 @pytest.mark.parametrize("bad", [
     "nan", "inf", "-inf", "1e500", "1_000", "0x10", "1 + 2", "True",
-    "__import__('os')", "１２", "12\n3", "9" * 65,
+    "__import__('os')", "１２", "12\n3", "12\n", "9" * 65,
 ])
 def test_non_numbers_are_rejected_and_keep_typed_values(root, client, bad):
     student = root / "demo-course" / "batches" / BATCH / "exercises" / "q1" / "student.py"
@@ -298,5 +298,90 @@ def test_per_constant_results_match_latest_run_and_flag_stale_edits(root, client
     digest = hashlib.sha256(student.read_bytes()).hexdigest()
     assert post(client, f"/c/demo-course/b/{BATCH}/e/q1/answers",
                 {"digest": digest, "ans_TOTAL": "10", "ans_DELTA": "-3.5"}).status_code == 303
-    after_edit = client.get(f"/c/demo-course/b/{BATCH}/e/q1/", base_url=BASE).get_data(as_text=True)
+    after_edit = client.get(
+        f"/c/demo-course/b/{BATCH}/e/q1/", base_url=BASE).get_data(as_text=True)
     assert "has changed since then" in after_edit
+
+    # A passing run writes no snapshot file (`code` absent), yet `code_hash` still detects
+    # a subsequent edit to student.py.
+    passed_hash = hashlib.sha256(student.read_bytes()).hexdigest()[:12]
+    _write(attempts_file, json.dumps({
+        "time": "2026-12-11T20:10:00", "batch": BATCH, "exercise": "q1",
+        "result": "passed", "passed": 2, "failed": 0,
+        "code_hash": passed_hash,
+        "tests": {"test_TOTAL": "passed", "test_delta": "passed"},
+    }) + "\n")
+    passed_page = client.get(
+        f"/c/demo-course/b/{BATCH}/e/q1/", base_url=BASE).get_data(as_text=True)
+    assert "Last run: 2026-12-11 20:10:00." in passed_page
+    assert "changed since then" not in passed_page
+
+    digest2 = hashlib.sha256(student.read_bytes()).hexdigest()
+    assert post(client, f"/c/demo-course/b/{BATCH}/e/q1/answers",
+                {"digest": digest2, "ans_TOTAL": "99", "ans_DELTA": "-3.5"}).status_code == 303
+    after_pass_edit = client.get(
+        f"/c/demo-course/b/{BATCH}/e/q1/", base_url=BASE).get_data(as_text=True)
+    assert "has changed since then" in after_pass_edit
+
+    # If a still-newer run recorded no per-test map, older runs' per-test chips must not
+    # be displayed as the latest run.
+    with attempts_file.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({
+            "time": "2026-12-11T20:15:00", "batch": BATCH, "exercise": "q1",
+            "result": "failed", "passed": 0, "failed": 2,
+        }) + "\n")
+    newest_no_map = client.get(
+        f"/c/demo-course/b/{BATCH}/e/q1/", base_url=BASE).get_data(as_text=True)
+    assert "<th>Result</th>" not in newest_no_map
+
+
+def test_utf8_bom_and_coding_cookie_preserve_first_line_bytes(root, client):
+    """A UTF-8 BOM (e.g. from Windows Notepad) or coding comment on line 1 must never
+    shift byte offsets and corrupt `TOTAL = None` into `TOTAL5one`."""
+    student = root / "demo-course" / "batches" / BATCH / "exercises" / "q1" / "student.py"
+    initial = b"\xef\xbb\xbfTOTAL = None\r\nDELTA = -2\r\n"
+    student.write_bytes(initial)
+
+    page = client.get(f"/c/demo-course/b/{BATCH}/e/q1/", base_url=BASE).get_data(as_text=True)
+    assert 'name="ans_TOTAL"' in page and 'value="-2"' in page
+
+    digest = hashlib.sha256(initial).hexdigest()
+    response = post(client, f"/c/demo-course/b/{BATCH}/e/q1/answers",
+                    {"digest": digest, "ans_TOTAL": "5", "ans_DELTA": "-2.5"})
+    assert response.status_code == 303
+    assert student.read_bytes() == b"\xef\xbb\xbfTOTAL = 5\r\nDELTA = -2.5\r\n"
+
+    # A misleading PEP 263 coding comment with multi-byte UTF-8 before `=` also round-trips.
+    cookie_src = '# coding: latin-1\nDELTA: "单位" = None\n'.encode()
+    student.write_bytes(cookie_src)
+    cookie_digest = hashlib.sha256(cookie_src).hexdigest()
+    assert post(client, f"/c/demo-course/b/{BATCH}/e/q1/answers",
+                {"digest": cookie_digest, "ans_DELTA": "12.5"}).status_code == 303
+    assert student.read_bytes() == '# coding: latin-1\nDELTA: "单位" = 12.5\n'.encode()
+
+
+def test_save_reads_student_py_once_and_rejects_corrupted_patch(root, client, monkeypatch):
+    """Saving parses the exact byte buffer verified against `digest` (one read only), and
+    `_verified_patch` rejects a misaligned splice even when it parses as valid Python."""
+    student = root / "demo-course" / "batches" / BATCH / "exercises" / "q1" / "student.py"
+    digest = hashlib.sha256(student.read_bytes()).hexdigest()
+    reads = 0
+    real_read_bytes = Path.read_bytes
+
+    def counted_read_bytes(self: Path) -> bytes:
+        nonlocal reads
+        if self == student:
+            reads += 1
+        return real_read_bytes(self)
+
+    monkeypatch.setattr(Path, "read_bytes", counted_read_bytes)
+    response = post(client, f"/c/demo-course/b/{BATCH}/e/q1/answers",
+                    {"digest": digest, "ans_TOTAL": "19", "ans_DELTA": "2"})
+    assert response.status_code == 303
+    assert reads == 1
+
+    # Direct check of the post-patch invariant against the syntactically valid `TOTAL5one`.
+    raw = b"TOTAL = None\n"
+    before = hand_answers._parse_raw(raw)
+    assert before is not None
+    assert not hand_answers._verified_patch(raw, before, b"TOTAL5one\n", {"TOTAL": b"5"})

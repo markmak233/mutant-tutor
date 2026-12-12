@@ -34,6 +34,8 @@ from tutor.eval import report
 # '..', '.drafts' or a path with a separator in it.
 _NAME = re.compile(r"^[\w-][\w.-]*$")
 _HEADING = re.compile(r"^#\s+(.+)$", re.MULTILINE)
+# 12 lowercase hex characters: the SHA-256 prefix attempt_records stores for student files.
+_CODE_HASH = re.compile(r"\A[0-9a-f]{12}\Z")
 
 
 @dataclass(frozen=True)
@@ -93,6 +95,8 @@ class Attempt:
     # Optional per-test outcome words (test short name -> passed/failed/errors/skipped),
     # never error text or expected values.
     tests: dict[str, str] = field(default_factory=dict)
+    # 12-hex SHA-256 prefix of the tested student file (`code_hash`, or older `code` stem).
+    code_hash: str | None = None
 
 
 def exercise_attempts(course: Course, batch: str, exercise: str) -> list[Attempt]:
@@ -110,9 +114,22 @@ def exercise_attempts(course: Course, batch: str, exercise: str) -> list[Attempt
                              line.get("duration_s") if isinstance(line.get("duration_s"),
                                                                   (int, float)) else None,
                              str(line["code"]) if isinstance(line.get("code"), str) else None,
-                             _tests(line)))
+                             _tests(line), _code_hash(line)))
     found.sort(key=lambda a: a.time, reverse=True)
     return found
+
+
+def _code_hash(line: dict) -> str | None:
+    """The 12-hex SHA-256 prefix of the tested student file, from `code_hash` or `code`."""
+    direct = line.get("code_hash")
+    if isinstance(direct, str) and _CODE_HASH.fullmatch(direct):
+        return direct
+    code = line.get("code")
+    if isinstance(code, str):
+        stem = Path(code).stem
+        if _CODE_HASH.fullmatch(stem):
+            return stem
+    return None
 
 
 def _tests(line: dict) -> dict[str, str]:

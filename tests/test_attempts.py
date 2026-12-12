@@ -98,6 +98,8 @@ def test_a_failing_run_keeps_its_student_py_once_and_a_passing_run_none(tmp_path
     assert kept.read_text(encoding="utf-8") == "def add(a, b):\n    return a * b\n"
     assert len(list(kept.parent.iterdir())) == 1
     assert "code" not in passing
+    # Passing and failing runs alike record the tested file's 12-hex SHA-256 fingerprint.
+    assert first["code_hash"] == passing["code_hash"] == Path(first["code"]).stem
 
 
 def test_a_c_exercise_keeps_its_failing_student_c_as_c(tmp_path):

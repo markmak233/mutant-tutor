@@ -107,8 +107,12 @@ def write_attempt(workspace: Workspace, batch: str, exercise: str, tally: Tally,
         # Optional field: omitted when empty so older callers and synthetic tallies keep
         # the exact same shape; holds test names and outcome words only, never error text.
         line["tests"] = dict(tally.tests)
+    student = student_path(workspace.batches_dir / batch / "exercises" / exercise)
+    if code_hash := _code_hash(student, source):
+        # Optional 12-hex SHA-256 of the tested student file on every run (passing runs
+        # keep no snapshot file), so the GUI can tell when student.py changed after a pass.
+        line["code_hash"] = code_hash
     if result in ("failed", "error"):
-        student = student_path(workspace.batches_dir / batch / "exercises" / exercise)
         if code := _snapshot(student, workspace.attempts_dir, batch, exercise, source, suffix):
             line["code"] = code
     with (workspace.attempts_dir / ATTEMPTS_FILE).open("a", encoding="utf-8") as stream:
@@ -128,6 +132,16 @@ def rebuild_report(workspace: Workspace) -> None:
         write_report(workspace.root, workspace.course)
     except Exception as e:
         warnings.warn(f"report not updated: {e}", stacklevel=1)
+
+
+def _code_hash(student: Path, source: bytes | None = None) -> str | None:
+    """12-hex SHA-256 fingerprint of the tested student file, or None when none exists."""
+    try:
+        data = source if source is not None else (
+            student.read_bytes() if student.is_file() else None)
+    except OSError:
+        return None
+    return hashlib.sha256(data).hexdigest()[:12] if data is not None else None
 
 
 def _snapshot(student: Path, attempts_dir: Path, batch: str, exercise: str,

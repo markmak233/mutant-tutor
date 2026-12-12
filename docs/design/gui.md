@@ -444,10 +444,12 @@ late; the adaptive review screens can be built with it.
     "Run my tests in the container"; on a host course, the form offers "Save answers" only and
     reminds the learner to run `pytest` in the course's terminal. `tutor.attempts` records an
     optional `tests` map (test short name to `passed`/`failed`/`errors`/`skipped`, never error
-    text) in `attempts.jsonl`, so both container and host runs show a per-constant result chip
-    next to each input on the next load (noting when `student.py` has changed since that run's
-    snapshot). Nothing of `solutions/` or `test_student.py` is read, and `style.css` is
-    untouched (demo courses have no `hide_answers` batch, so `docs/images/` stays current).
+    text) and `code_hash` (12-hex SHA-256 of the tested student file, on passing and failing
+    runs alike) in `attempts.jsonl`, so both container and host runs show a per-constant result
+    chip from the latest run next to each input on the next load (noting when `student.py` has
+    changed since that run). Nothing of `solutions/` or `test_student.py` is read, and
+    `style.css` is untouched (demo courses have no `hide_answers` batch, so `docs/images/`
+    stays current).
 - An "Open folder" button next to it (owner, 2026-11-05) on course, batch and exercise pages
   shows the folder in Finder or Explorer. Only paths inside the workspace, and never a way
   into `solutions/`: a batch's button opens its `exercises/`, not the batch folder beside

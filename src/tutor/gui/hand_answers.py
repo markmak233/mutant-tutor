@@ -19,9 +19,9 @@ Safety and scope boundaries:
   parse to a finite `int` or `float`; the parsed number's canonical Python literal is
   written back, so arbitrary code can never enter `student.py`.
 - Saving requires the SHA-256 hex digest of `student.py` from when the form rendered,
-  replaces only the editable value byte spans (leaving docstrings, comments, expressions
-  and line endings byte-for-byte untouched), checks the result with `ast.parse`, and
-  writes a hidden sibling temporary file before replacing `student.py`.
+  parses and patches that exact single byte snapshot (honouring any leading UTF-8 BOM),
+  re-parses the patched bytes to verify every constant's value and read-only bytes before
+  touching disk, and writes a hidden sibling temporary file before replacing `student.py`.
 """
 
 from __future__ import annotations
@@ -45,9 +45,11 @@ from tutor.gui.i18n import N_
 from tutor.gui.i18n import gettext_ as _
 
 # Strict ASCII numeric literal: optional sign, digits with optional fraction (or leading
-# dot + digits), and optional scientific exponent. Rejects underscores, hex/octal/binary
-# prefixes, NaN/Inf words, full-width digits, whitespace inside the number and expressions.
-_NUMBER_RE = re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
+# dot + digits), and optional scientific exponent. `\A...\Z` refuses trailing newlines too;
+# rejects underscores, hex/octal/binary prefixes, NaN/Inf words, full-width digits,
+# whitespace inside the number and expressions.
+_NUMBER_RE = re.compile(r"\A[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z")
+_UTF8_BOM = b"\xef\xbb\xbf"
 # Bounds an input box's length so pasting huge digit runs cannot stall int conversion.
 _MAX_INPUT_LEN = 64
 # How much of a read-only expression is shown next to its constant name on one line.
@@ -101,14 +103,15 @@ def constant_results(sheet: AnswerSheet | None,
                      attempts: Sequence[courses.Attempt]) -> ConstantResults | None:
     """Match the newest logged run's per-test outcomes to `sheet`'s constant names.
 
-    Matches `test_<NAME>` (exact or unique case-insensitive), `<NAME>`, and parametrized
-    ids `test_...[<NAME>]`, without reading test_student.py or solutions/. Returns None
-    when no run has recorded per-test outcomes matching any constant on the sheet.
+    Only `attempts[0]` (the actual latest run) is used: if a newer run recorded no per-test
+    outcomes, older runs are not shown as the latest. Matches `test_<NAME>` (exact or unique
+    case-insensitive), `<NAME>`, and parametrized ids `test_...[<NAME>]`, without reading
+    test_student.py or solutions/.
     """
-    if sheet is None or not sheet.rows:
+    if sheet is None or not sheet.rows or not attempts:
         return None
-    latest = next((attempt for attempt in attempts if attempt.tests), None)
-    if latest is None:
+    latest = attempts[0]
+    if not latest.tests:
         return None
     names = [row.name for row in sheet.rows]
     exact = {name: name for name in names}
@@ -136,13 +139,9 @@ def constant_results(sheet: AnswerSheet | None,
         return None
     outcomes = {name: ("error" if kind == "errors" else kind)
                 for name, kind in raw_kinds.items()}
-    # Failed and errored runs store `code/<batch>/<exercise>/<sha256[:12]>.py`: compare its
-    # 12-hex stem against the current student.py digest so saved-but-untested edits say so.
-    changed_since = False
-    if latest.code:
-        snapshot_hash = Path(latest.code).stem
-        if len(snapshot_hash) == 12:
-            changed_since = not sheet.digest.startswith(snapshot_hash)
+    # Compare the tested file's 12-hex SHA-256 (`code_hash`, recorded for passing and
+    # failing runs alike, or an older record's `code` stem) against the current file digest.
+    changed_since = bool(latest.code_hash and not sheet.digest.startswith(latest.code_hash))
     return ConstantResults(time=latest.time, outcomes=outcomes, changed_since=changed_since)
 
 
@@ -164,12 +163,13 @@ def _student_file(exercise_dir: Path) -> Path | None:
     return path
 
 
-def _line_starts(raw: bytes) -> list[int]:
-    """0-indexed byte offset where each 1-indexed AST line begins in `raw`.
+def _line_starts(body: bytes, offset: int) -> list[int]:
+    """0-indexed byte offset in the full file where each 1-indexed AST line begins.
+    `offset` accounts for an optional 3-byte UTF-8 BOM stripped before `ast.parse(str)`.
     `bytes.splitlines(keepends=True)` splits on `\\n`, `\\r\\n` and `\\r` only, matching
-    Python's tokenizer, and AST column offsets are UTF-8 byte offsets within each line."""
-    starts = [0]
-    for line in raw.splitlines(keepends=True):
+    Python's tokenizer, and `ast.parse` on a `str` reports UTF-8 byte column offsets."""
+    starts = [offset]
+    for line in body.splitlines(keepends=True):
         starts.append(starts[-1] + len(line))
     return starts
 
@@ -218,20 +218,17 @@ def _preview(source: str) -> str:
     return flat[:_PREVIEW_CHARS - 1] + "…"
 
 
-def read_sheet(exercise_dir: Path) -> AnswerSheet | None:
-    """Parse student.py's top-level constants for a hand-calculation batch; None when the
-    exercise is not in a hand-calculation batch or has no top-level constants to show."""
-    path = _student_file(exercise_dir)
-    if path is None:
-        return None
-    try:
-        raw = path.read_bytes()
-    except OSError:
-        return None
+def _parse_raw(raw: bytes) -> AnswerSheet | None:
+    """Parse an already-read student.py byte buffer into an AnswerSheet (single-read helper
+    shared by read_sheet, save_answers and post-patch verification)."""
     digest = hashlib.sha256(raw).hexdigest()
+    bom = len(_UTF8_BOM) if raw.startswith(_UTF8_BOM) else 0
+    body = raw[bom:]
     try:
-        raw.decode("utf-8")
-        tree = ast.parse(raw)
+        # Parse the decoded str (not raw bytes) so UTF-8 BOMs and PEP 263 coding comments
+        # cannot shift AST col_offset away from UTF-8 byte offsets in `body`.
+        text = body.decode("utf-8")
+        tree = ast.parse(text)
     except (UnicodeDecodeError, SyntaxError):
         return AnswerSheet(
             digest=digest, rows=[],
@@ -242,14 +239,14 @@ def read_sheet(exercise_dir: Path) -> AnswerSheet | None:
         return None
     # A name assigned more than once at top level is left read-only so saving is unambiguous.
     counts = Counter(name for name, _ in candidates)
-    starts = _line_starts(raw)
+    starts = _line_starts(body, bom)
     rows: list[ConstantRow] = []
     for name, node in candidates:
         start = starts[node.lineno - 1] + node.col_offset
         end = starts[node.end_lineno - 1] + node.end_col_offset
-        text = raw[start:end].decode("utf-8").strip()
+        slice_text = raw[start:end].decode("utf-8").strip()
         if counts[name] > 1:
-            rows.append(ConstantRow(name, False, _preview(text), start, end))
+            rows.append(ConstantRow(name, False, _preview(slice_text), start, end))
             continue
         if isinstance(node, ast.Constant) and node.value is None:
             rows.append(ConstantRow(name, True, "", start, end))
@@ -258,12 +255,26 @@ def read_sheet(exercise_dir: Path) -> AnswerSheet | None:
         if number is not None:
             # Keep the learner's spelling (e.g. "0.50", "1e-4") when it already matches our
             # input grammar; normalize spellings with underscores ("1_000") so re-saving works.
-            shown = text if (_NUMBER_RE.match(text) and len(text) <= _MAX_INPUT_LEN) else (
-                _format_number(number))
+            shown = (slice_text if (_NUMBER_RE.fullmatch(slice_text)
+                                    and len(slice_text) <= _MAX_INPUT_LEN)
+                     else _format_number(number))
             rows.append(ConstantRow(name, True, shown, start, end))
             continue
-        rows.append(ConstantRow(name, False, _preview(text), start, end))
+        rows.append(ConstantRow(name, False, _preview(slice_text), start, end))
     return AnswerSheet(digest=digest, rows=rows)
+
+
+def read_sheet(exercise_dir: Path) -> AnswerSheet | None:
+    """Parse student.py's top-level constants for a hand-calculation batch; None when the
+    exercise is not in a hand-calculation batch or has no top-level constants to show."""
+    path = _student_file(exercise_dir)
+    if path is None:
+        return None
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return None
+    return _parse_raw(raw)
 
 
 def parse_input(raw_input: str) -> str:
@@ -274,7 +285,7 @@ def parse_input(raw_input: str) -> str:
     cleaned = raw_input.strip(" \t")
     if not cleaned:
         return "None"
-    if len(cleaned) > _MAX_INPUT_LEN or not _NUMBER_RE.match(cleaned):
+    if len(cleaned) > _MAX_INPUT_LEN or not _NUMBER_RE.fullmatch(cleaned):
         raise ValueError("not a number")
     if "." not in cleaned and "e" not in cleaned and "E" not in cleaned:
         return _format_number(int(cleaned))
@@ -288,6 +299,24 @@ def form_values(form: Mapping[str, str], sheet: AnswerSheet) -> dict[str, str]:
     """Extract {constant_name: submitted_text} for each editable row in `sheet`."""
     return {row.name: form.get(f"{FIELD_PREFIX}{row.name}", "")
             for row in sheet.rows if row.editable}
+
+
+def _verified_patch(raw: bytes, before: AnswerSheet, updated: bytes,
+                    expected: Mapping[str, bytes]) -> bool:
+    """Re-parse `updated` and confirm every constant's name, editability and exact value
+    bytes match what was intended before touching disk."""
+    after = _parse_raw(updated)
+    if after is None or after.unreadable or len(after.rows) != len(before.rows):
+        return False
+    for old_row, new_row in zip(before.rows, after.rows, strict=True):
+        if old_row.name != new_row.name or old_row.editable != new_row.editable:
+            return False
+        actual = updated[new_row.start:new_row.end]
+        wanted = (expected[old_row.name] if old_row.editable
+                  else raw[old_row.start:old_row.end])
+        if actual != wanted:
+            return False
+    return True
 
 
 def save_answers(exercise_dir: Path, digest: str,
@@ -309,12 +338,14 @@ def save_answers(exercise_dir: Path, digest: str,
         raise SaveConflict(
             _("Nothing was saved: student.py changed outside this page since it opened. "
               "The current values from the file are shown below."))
-    sheet = read_sheet(exercise_dir)
+    # Parse the exact `raw` bytes already verified against `digest` (never a second read).
+    sheet = _parse_raw(raw)
     if sheet is None or sheet.unreadable or not sheet.has_editable:
         raise SaveConflict(
             _("Nothing was saved: student.py has no editable constants to save."))
 
     replacements: list[tuple[int, int, bytes]] = []
+    expected_bytes: dict[str, bytes] = {}
     problems: list[str] = []
     for row in sheet.rows:
         if not row.editable:
@@ -327,7 +358,9 @@ def save_answers(exercise_dir: Path, digest: str,
                 _("%(name)s: enter a finite number (such as 12, -3.5 or 1.2e-4), or leave "
                   "it empty for None.") % {"name": row.name})
             continue
-        replacements.append((row.start, row.end, literal.encode("utf-8")))
+        encoded = literal.encode("utf-8")
+        expected_bytes[row.name] = encoded
+        replacements.append((row.start, row.end, encoded))
     if problems:
         return problems
 
@@ -342,10 +375,8 @@ def save_answers(exercise_dir: Path, digest: str,
     updated = b"".join(pieces)
     if updated == raw:
         return []
-    try:
-        ast.parse(updated)
-    except SyntaxError as e:
-        raise SaveConflict(_("Nothing was saved: the updated file failed a syntax check.")) from e
+    if not _verified_patch(raw, sheet, updated, expected_bytes):
+        raise SaveConflict(_("Nothing was saved: the updated file failed a syntax check."))
     _atomic_write(path, updated)
     return []
 
