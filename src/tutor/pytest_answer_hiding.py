@@ -2,6 +2,7 @@
 
 import warnings
 from contextlib import nullcontext
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -44,12 +45,16 @@ def pytest_collection_modifyitems(config, items):
 
         # Distinguish multiple cases of the same test, even when their values are hidden.
         # Keep the old name as a -k keyword so existing selections still work. Pytest's
-        # nodeid is read-only, so update its backing field alongside the display name.
+        # nodeid is read-only. Pytest 9.2 uses a structured ID instead of the old string.
         prefix = item.nodeid.removesuffix(item.name) + name
         cases[prefix] = index = cases.get(prefix, 0) + 1
         item.extra_keyword_matches.add(item.name)
-        item.name = f"{name}[case-{index}]"
-        item._nodeid = f"{prefix}[case-{index}]"
+        case = f"case-{index}"
+        item.name = f"{name}[{case}]"
+        if (structured_id := getattr(item, "id", None)) is None:
+            item._nodeid = f"{prefix}[{case}]"
+        else:
+            item._id = replace(structured_id, params=case)
     # The rest of collection, including -k and last-failed handling, sees the safe names.
     yield
 

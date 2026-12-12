@@ -99,16 +99,19 @@ def test_a_member_function_never_defined_is_named_with_its_class():
 
 
 @needs_cxx
-def test_a_vector_read_past_its_end_names_the_students_line_not_the_librarys():
-    """The report's stack goes through the standard library's own files; the hint points at
-    the first frame in the student's."""
+def test_a_vector_read_past_its_end_names_the_students_line_when_available():
+    """Prefer the student's ASan frame; a libstdc++ assertion has no such frame."""
     source = MAIN.format(body="    std::vector<int> v(3);\n    int s = 0;\n"
                               "    for (std::size_t i = 0; i <= v.size(); i++) s += v[i];\n"
                               "    std::cout << s << \"\\n\";")
-    hint = rule(source, run_as_student(source))
+    output = run_as_student(source)
+    hint = rule(source, output)
 
     assert hint.key == "c-bounds"
-    assert hint.text.startswith(f"line {line_of(source, 's += v[i]')} of student.cpp, in main")
+    if "AddressSanitizer: heap-buffer-overflow" in output:
+        assert hint.text.startswith(f"line {line_of(source, 's += v[i]')} of student.cpp, in main")
+    else:
+        assert "the C++ standard library stopped an out-of-range vector subscript" in hint.text
 
 
 # --- layer 1, on what g++ and Linux print (measured in the test image) ----------------------
@@ -161,6 +164,15 @@ GCC_VECTOR = "\n".join([
     'E       SUMMARY: AddressSanitizer: heap-buffer-overflow /tmp/tmpqhhrd6y4/student'
     '.cpp:9 in gaps',
 ]) + "\n"
+# GCC 15 in Linux CI stopped at the library assertion before the sanitizer could print
+# a stack trace. Keep the shape of that diagnostic, independent of the host compiler.
+GCC_VECTOR_ASSERT = (
+    "E   AssertionError: the program was killed by SIGABRT; it printed to stderr:\n"
+    "/usr/include/c++/15/bits/stl_vector.h:1263: std::vector<_Tp, _Alloc>::reference "
+    "std::vector<_Tp, _Alloc>::operator[](size_type) [with _Tp = int; "
+    "_Alloc = std::allocator<int>; reference = int&; size_type = long unsigned int]: "
+    "Assertion '__n < this->size()' failed.\n"
+)
 
 
 @pytest.mark.parametrize("output, key, says", [
@@ -175,6 +187,7 @@ GCC_VECTOR = "\n".join([
     (GCC_LINKER, "c-undefined", "`T::size() const` is declared and called but not defined"),
     (GCC_VECTOR, "c-bounds",
      "line 9 of student.cpp, in gaps(std::vector<int, std::allocator<int> > const&)"),
+    (GCC_VECTOR_ASSERT, "c-bounds", "an out-of-range vector subscript"),
 ])
 def test_what_gpp_and_linux_print_is_read(output, key, says):
     hint = rule("", output)
@@ -184,6 +197,7 @@ def test_what_gpp_and_linux_print_is_read(output, key, says):
 def test_review_mode_names_only_the_kind_of_error():
     assert rule("", GCC_UNCAUGHT, "review").text == "an exception that is not caught"
     assert rule("", GCC_MISMATCH, "review").text == "the wrong form of delete"
+    assert rule("", GCC_VECTOR_ASSERT, "review").text == "an index outside an array or a vector"
 
 
 def test_a_forbidden_function_is_named_by_its_own_name_after_the_compilers_errors():

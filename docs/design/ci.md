@@ -67,6 +67,11 @@ GitHub Actions, `.github/workflows/ci.yml` (decided 2026-10-26, before going pub
   runner, in a UTF-8 locale, quotes with ‘ ’ where clang and the container's gcc (C locale) print ' ',
   and a C hint test failed. CI is where a toolchain or locale the owner's machines do not have
   shows up first.
+- The December 12 PR run used pytest 9.2 and tomlkit 0.15.3. Hand-calculation names now
+  update pytest's structured node ID when present. TOML edits keep trailing comments in
+  place using ordinary key assignment. The Linux runner's GCC 15 can stop a bad vector
+  subscript in libstdc++ before AddressSanitizer sees it, so the hint recognizes its bounds
+  assertion even without a student stack frame.
 - `secrets`: gitleaks 8.30.1 (the local version) over the whole history with `.gitleaks.toml`,
   because GitHub's own secret scanning is not available while the repo is private, and a
   local pre-commit hook can be skipped.

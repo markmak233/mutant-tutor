@@ -73,18 +73,22 @@ def edit_path(path: Path, change: Callable, expected: dict[str, dict]) -> list[s
 
 
 def put(table, key: str, value) -> None:
-    """table[key] = value; a new key goes right after the table's last key, not after the
-    comments and blank lines that end the table, which belong to what follows it. That
-    uses tomlkit's Container._insert_after (pinned below 1.0, and a test shows it holds);
-    without it, plain assignment, which is only less tidy."""
+    """Assign a value, inserting a new key before comments and blank lines at the end."""
     if key in table:
         table[key] = value
         return
-    last = [k for k, _ in table.value.body if k is not None]
+    # Only unkeyed entries trail the last field, so moving them leaves the container's
+    # key indexes intact. Assignment registers the new key normally. This also works
+    # with tomlkit 0.15.3, where Container._insert_after was removed.
+    body = table.value.body
+    end = next((i + 1 for i in range(len(body) - 1, -1, -1) if body[i][0] is not None),
+               len(body))
+    trailing = body[end:]
+    del body[end:]
     try:
-        table.value._insert_after(last[-1], key, value)
-    except (AttributeError, IndexError, KeyError):
         table[key] = value
+    finally:
+        body.extend(trailing)
 
 
 def spaced(table):

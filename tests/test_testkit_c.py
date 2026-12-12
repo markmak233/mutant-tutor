@@ -333,7 +333,7 @@ def test_a_cpp_compile_error_and_a_warning_show_as_cs_do(tmp_path, monkeypatch):
 
 
 @needs_cxx
-def test_an_index_past_a_vectors_end_is_stopped_by_the_sanitizer(tmp_path):
+def test_an_index_past_a_vectors_end_is_stopped(tmp_path):
     program = compiled(tmp_path, (
         "#include <iostream>\n#include <vector>\n"
         "int main() {\n"
@@ -344,7 +344,9 @@ def test_an_index_past_a_vectors_end_is_stopped_by_the_sanitizer(tmp_path):
         "    return 0;\n}\n"), name="p.cpp")
 
     assert program.run(stdin="2\n").lines() == ["880"]
-    with pytest.raises(AssertionError, match="AddressSanitizer: heap-buffer-overflow"):
+    # On GCC 15 the standard library can report the bounds violation before ASan runs.
+    bounds_error = r"AddressSanitizer: heap-buffer-overflow|Assertion '__n < this->size\(\)' failed"
+    with pytest.raises(AssertionError, match=bounds_error):
         program.run(stdin="3\n")
 
 

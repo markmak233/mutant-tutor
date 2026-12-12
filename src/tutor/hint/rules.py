@@ -311,6 +311,10 @@ _CPP_UNCAUGHT_GCC = re.compile(r"terminate called after throwing an instance of 
                                r"(?:\n[E ]*what\(\):[ \t]*([^\n]*))?")
 _CPP_UNCAUGHT_CLANG = re.compile(r"terminating due to uncaught exception of type "
                                  r"([\w:<>, ]+?)(?:: ([^\n]*))?$", re.MULTILINE)
+# GCC 15's libstdc++ enables index assertions on unoptimized builds. The assertion
+# can stop vector::operator[] before ASan sees the access, without a student stack frame.
+_CPP_VECTOR_ASSERT = (r"\bstl_vector\.h:\d+:[^\n]*\boperator\[\][^\n]*"
+                      r"\bAssertion ['‘]__n < this->size\(\)['’] failed")
 
 
 def _cpp_frames(output: str) -> list[tuple[str, str, str]]:
@@ -370,6 +374,9 @@ CPP_RULES = [
          "threw it: a `throw` of your own that the question does not ask for, or a call that "
          "throws on a bad value (`.at()` with a position outside the container throws "
          "std::out_of_range)", "an exception that is not caught", _cpp_uncaught),
+    Rule("c-bounds", "the C++ standard library stopped an out-of-range vector subscript. "
+         "A vector of n elements has positions 0 to n - 1: check the index against its size",
+         "an index outside an array or a vector", _in_output(_CPP_VECTOR_ASSERT)),
     Rule("c-bounds", "{detail}: an index outside an array or a vector (the sanitizer stopped "
          "it there). A container of n elements has positions 0 to n - 1: check the loop's "
          "bounds against its size", "an index outside an array or a vector",
