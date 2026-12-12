@@ -22,11 +22,12 @@
 {% if problems %}
 <ul class="notice notice-bad form-problems">{% for line in problems %}<li>{{ line }}</li>{% endfor %}</ul>
 {% endif %}
-{% if c_blocked %}
-{# A C course whose tests would not run in a container (environment.c_without_container):
-   every draft would fail rule `safe`, so no batch starts; the server refuses one too. #}
+{% if blocked %}
+{# A course in a compiled language (C) whose tests would not run in a container
+   (environment.compiled_without_container, the language's record): every draft would fail
+   rule `safe`, so no batch starts; the server refuses one too. #}
 {% set env_link %}<a href="{{ url_for('environment_view', name=course.folder) }}">{{ _("Environment") }}</a>{% endset %}
-{% if not problems %}<p class="notice notice-bad">{{ _("A C course's exercises are validated only in a container, so a batch starts once the course runs its tests in one: choose it on the %(page)s page (step 3) and build the test image (step 4).", page=env_link) }}</p>{% endif %}
+{% if not problems %}<p class="notice notice-bad">{{ _("A %(language)s course's exercises are validated only in a container, so a batch starts once the course runs its tests in one: choose it on the %(page)s page (step 3) and build the test image (step 4).", language=blocked.title, page=env_link) }}</p>{% endif %}
 <p><a href="{{ url_for('course', name=course.folder) }}">{{ _("Back to %(page)s", page=course.workspace.course) }}</a></p>
 {% elif not ready %}
 {% set lectures_link %}<a href="{{ url_for('lecture_list', name=course.folder) }}">{{ _("Lectures") }}</a>{% endset %}

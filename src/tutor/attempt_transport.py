@@ -11,7 +11,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
-from tutor.attempt_records import Tally
+from tutor.attempt_records import MAX_TEST_NAME, Tally
 
 EXPORT_ENV = "TUTOR_ATTEMPT_REPORT"
 EVENT_FILE = "tutor-attempt-events.jsonl"
@@ -66,17 +66,24 @@ def read_events(path: Path, *, partial: bool = False) -> AttemptEvents:
             event = row.get("event")
             if event == "start" and not started and set(row) == {"version", "event"}:
                 started = True
+            elif event == "deselected" and started and set(row) == {"version", "event"}:
+                # Deselection is session-wide for the one exercise in a learner run.
+                tally.partial = True
             elif event == "report" and started:
-                if set(row) != {"version", "event", "kind", "error"}:
+                required = {"version", "event", "kind", "error"}
+                if not (required <= set(row) <= (required | {"test"})):
                     raise ValueError("invalid attempt observation fields")
-                kind, error = row["kind"], row["error"]
+                kind, error, test_name = row["kind"], row["error"], row.get("test")
                 if (not isinstance(kind, str) or kind not in KINDS
                         or (error is not None and (not isinstance(error, str) or len(error) > 300))
                         or (kind in ("failed", "errors") and not error)
-                        or (kind in ("passed", "skipped") and error is not None)):
+                        or (kind in ("passed", "skipped") and error is not None)
+                        or ("test" in row and (not isinstance(test_name, str)
+                                               or not (0 < len(test_name) <= MAX_TEST_NAME)))):
                     raise ValueError("invalid attempt observation")
                 setattr(tally, kind, getattr(tally, kind) + 1)
                 tally.first_error = tally.first_error or error
+                tally.record_test(test_name, kind)
             elif event == "finish" and started:
                 exitstatus = row.get("exitstatus")
                 if (set(row) != {"version", "event", "exitstatus"}

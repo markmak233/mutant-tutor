@@ -18,6 +18,10 @@ GitHub Actions, `.github/workflows/ci.yml` (decided 2026-10-26, before going pub
   "Packaging and release"), not on every `dev` push: each step is already checked
   locally with `pytest` and `ruff check .`, and the badge then shows the state of `main`,
   the branch visitors see.
+- Every job runs with a read-only token (`contents: read`), in `ci.yml` and `release.yml`
+  alike. One exception since 2026-11-18: `release.yml`'s `publish` job, which runs only when
+  the owner ticks that input, has `contents: write` to create the GitHub Release page (see
+  "Packaging and release").
 - `test`: Python 3.11, 3.12, 3.13 and 3.14, `ruff check .` and the fast `pytest`. The first
   run also had 3.12, which failed on mrjob's `distutils` import (see "Environment"), and the
   owner dropped it (2026-10-26). Brought back with 3.13 and 3.14 (owner, 2026-11-08): the
@@ -63,6 +67,11 @@ GitHub Actions, `.github/workflows/ci.yml` (decided 2026-10-26, before going pub
   runner, in a UTF-8 locale, quotes with ‘ ’ where clang and the container's gcc (C locale) print ' ',
   and a C hint test failed. CI is where a toolchain or locale the owner's machines do not have
   shows up first.
+- The December 12 PR run used pytest 9.2 and tomlkit 0.15.3. Hand-calculation names now
+  update pytest's structured node ID when present. TOML edits keep trailing comments in
+  place using ordinary key assignment. The Linux runner's GCC 15 can stop a bad vector
+  subscript in libstdc++ before AddressSanitizer sees it, so the hint recognizes its bounds
+  assertion even without a student stack frame.
 - `secrets`: gitleaks 8.30.1 (the local version) over the whole history with `.gitleaks.toml`,
   because GitHub's own secret scanning is not available while the repo is private, and a
   local pre-commit hook can be skipped.

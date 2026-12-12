@@ -1,6 +1,7 @@
 """tutor.testkit_c on this machine's C compiler: how a compile error, a warning, a crash, a
 sanitizer report, a non-zero exit and a hang each show in a test, and where the course's
-compiler flags come from. Needs `cc` (gcc or clang); skipped without one.
+compiler flags come from. Needs `cc` (gcc or clang); skipped without one. The last part
+builds C++ the same way and needs `c++`.
 """
 
 import importlib.util
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tutor import compiled as languages
 from tutor import testkit_c
 from tutor.testkit_c import (
     C_FLAGS_ENV,
@@ -29,13 +31,16 @@ pytestmark = pytest.mark.skipif(host_problem() is not None, reason=str(host_prob
 HELLO = '#include <stdio.h>\nint main(void) { printf("hello\\n"); return 0; }\n'
 
 
-def compiled(tmp_path: Path, source: str, *, extra: dict[str, str] | None = None):
-    """Write `source` as p.c and a test module beside it that builds it at import, as an
-    exercise's test_student.py does; import that module and return its program."""
-    (tmp_path / "p.c").write_text(source, encoding="utf-8")
-    for name, text in (extra or {}).items():
-        (tmp_path / name).write_text(text, encoding="utf-8")
-    sources = ", ".join(repr(n) for n in ["p.c", *(n for n in extra or {} if n.endswith(".c"))])
+def compiled(tmp_path: Path, source: str, *, extra: dict[str, str] | None = None,
+             name: str = "p.c"):
+    """Write `source` as p.c (or `name`) and a test module beside it that builds it at
+    import, as an exercise's test_student.py does; import that module and return its
+    program. Of `extra`, the .c and .cpp files are built too; a header is only written."""
+    (tmp_path / name).write_text(source, encoding="utf-8")
+    for other, text in (extra or {}).items():
+        (tmp_path / other).write_text(text, encoding="utf-8")
+    sources = ", ".join(repr(n) for n in [name, *(n for n in extra or {}
+                                                  if n.endswith((".c", ".cpp")))])
     module_file = tmp_path / "test_module.py"
     module_file.write_text(f"from tutor.testkit_c import build\nprogram = build({sources})\n",
                            encoding="utf-8")
@@ -265,3 +270,133 @@ def test_the_module_imports_only_what_the_test_container_has():
     imported = {line.split()[1].split(".")[0] for line in source.splitlines()
                 if line.startswith(("import ", "from "))}
     assert imported <= set(sys.stdlib_module_names) | {"tutor", "__future__"}
+    # tutor.compiled, which it reads there, must be as light.
+    source = Path(languages.__file__).read_text(encoding="utf-8")
+    imported = {line.split()[1].split(".")[0] for line in source.splitlines()
+                if line.startswith(("import ", "from "))}
+    assert imported <= set(sys.stdlib_module_names) | {"__future__"}
+
+
+# --- C++: the same kit, another compiler and other flags ------------------------------------
+
+needs_cxx = pytest.mark.skipif(
+    host_problem(language=languages.CPP) is not None,
+    reason=str(host_problem(language=languages.CPP)))
+
+# Needs C++17 (a structured binding), so it shows the default standard is in force.
+CPP_HELLO = ("#include <iostream>\n#include <string>\n#include <utility>\n"
+             "int main() {\n"
+             "    std::pair<std::string, int> trail{\"ridge\", 640};\n"
+             "    auto [name, climb] = trail;\n"
+             "    std::cout << name << \" \" << climb << \"\\n\";\n"
+             "    return 0;\n}\n")
+
+
+@needs_cxx
+def test_a_cpp_source_is_built_with_the_cpp_compiler_and_its_default_flags(tmp_path):
+    program = compiled(tmp_path, CPP_HELLO, name="p.cpp")
+
+    assert program.run().lines() == ["ridge 640"]
+
+
+@needs_cxx
+def test_several_cpp_sources_build_one_program(tmp_path):
+    """A function exercise: student.cpp holds the function, the given driver.cpp the main,
+    and the header both include is not a thing to build."""
+    program = compiled(tmp_path, '#include "p.h"\nint twice(int x) { return 2 * x; }\n',
+                       name="p.cpp", extra={
+        "p.h": "int twice(int x);\n",
+        "driver.cpp": '#include <iostream>\n#include "p.h"\n'
+                      'int main() { std::cout << twice(21) << "\\n"; return 0; }\n'})
+
+    assert program.run().lines() == ["42"]
+
+
+def test_c_and_cpp_sources_are_not_built_into_one_program(tmp_path):
+    # Refused before any compiler runs: each language has its own compiler and flags.
+    with pytest.raises(CompileError, match="C files or from C\\+\\+ files, not both"):
+        compiled(tmp_path, "int twice(int x) { return 2 * x; }\n", extra={
+            "driver.cpp": "int twice(int); int main() { return twice(0); }\n"})
+
+
+@needs_cxx
+def test_a_cpp_compile_error_and_a_warning_show_as_cs_do(tmp_path, monkeypatch):
+    with pytest.raises(CompileError, match=r"p\.cpp did not compile"):
+        compiled(tmp_path, "int main() { return missing; }\n", name="p.cpp")
+
+    unused = "int main() { int unused = 3; return 0; }\n"
+    with pytest.warns(CompilerWarning, match="unused"):
+        compiled(tmp_path, unused, name="p.cpp")
+    monkeypatch.setenv(C_STRICT_ENV, "1")  # the validator, checking a reference
+    with pytest.raises(CompileError, match="warnings count as errors"):
+        compiled(tmp_path, unused, name="p.cpp")
+
+
+@needs_cxx
+def test_an_index_past_a_vectors_end_is_stopped(tmp_path):
+    program = compiled(tmp_path, (
+        "#include <iostream>\n#include <vector>\n"
+        "int main() {\n"
+        "    std::vector<int> climbs = {640, 120, 880};\n"
+        "    std::size_t n;\n"
+        "    std::cin >> n;\n"
+        "    std::cout << climbs[n] << \"\\n\";\n"
+        "    return 0;\n}\n"), name="p.cpp")
+
+    assert program.run(stdin="2\n").lines() == ["880"]
+    # On GCC 15 the standard library can report the bounds violation before ASan runs.
+    bounds_error = r"AddressSanitizer: heap-buffer-overflow|Assertion '__n < this->size\(\)' failed"
+    with pytest.raises(AssertionError, match=bounds_error):
+        program.run(stdin="3\n")
+
+
+@needs_cxx
+def test_an_exception_nobody_catches_fails_the_test(tmp_path):
+    program = compiled(tmp_path, (
+        "#include <stdexcept>\n"
+        "int main() { throw std::invalid_argument(\"bad distance\"); }\n"), name="p.cpp")
+
+    # The C++ runtime aborts the program; with check=False the test sees the signal itself.
+    with pytest.raises(AssertionError, match="killed by SIGABRT"):
+        program.run()
+    assert program.run(check=False).returncode < 0
+
+
+def test_cpp_flags_come_from_the_courses_cpp_table(tmp_path, monkeypatch):
+    course = tmp_path / "course"
+    exercise = course / "batches" / "b" / "exercises" / "e"
+    exercise.mkdir(parents=True)
+    assert compile_flags(exercise, languages.CPP) == ["-std=c++17", "-Wall"]
+
+    # C's table is not C++'s: a course's C flags (-std=c99) would not even compile C++.
+    (course / "workspace.toml").write_text(
+        'course = "x"\n[languages.c]\nflags = ["-std=c99"]\n', encoding="utf-8")
+    assert course_flags(exercise, languages.CPP) is None
+    (course / "workspace.toml").write_text(
+        'course = "x"\n[languages.cpp]\nflags = ["-Wall", "-std=c++20"]\n', encoding="utf-8")
+    assert compile_flags(exercise, languages.CPP) == ["-Wall", "-std=c++20"]
+    assert course_flags(exercise) is None  # and C++'s table is not C's
+
+    monkeypatch.setenv(C_FLAGS_ENV, json.dumps(["-std=c++14"]))  # the validator's wins
+    assert compile_flags(exercise, languages.CPP) == ["-std=c++14"]
+
+
+def test_each_language_has_its_own_compiler_variable(tmp_path, monkeypatch):
+    monkeypatch.setenv("CC", "no-such-c-compiler")
+    monkeypatch.setenv("CXX", "no-such-cpp-compiler")
+
+    assert "no C compiler: `no-such-c-compiler`" in host_problem()
+    assert host_problem(language=languages.CPP) == (
+        "no C++ compiler: `no-such-cpp-compiler` was not found (install g++ or clang, or "
+        "set CXX)")
+    with pytest.raises(CompileError, match="no C\\+\\+ compiler: `no-such-cpp-compiler`"):
+        compiled(tmp_path, CPP_HELLO, name="p.cpp")
+
+
+def test_the_language_of_a_build_is_told_by_its_sources():
+    assert languages.of_sources(["student.c", "driver.c"]) is languages.C
+    assert languages.of_sources(["student.cpp", "driver.cpp"]) is languages.CPP
+    assert languages.get("cpp") is languages.CPP and languages.get("python") is None
+    # g++ refuses the option that makes C's undeclared calls an error; C++ has no need of it.
+    assert "-Werror=implicit-function-declaration" in languages.C.always_flags
+    assert "-Werror=implicit-function-declaration" not in languages.CPP.always_flags

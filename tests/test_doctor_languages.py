@@ -139,6 +139,26 @@ def test_stand_in_third_language_needs_no_core_edit(tmp_path, rig, monkeypatch, 
     assert "WARN  demo machine" in text and "FAIL  demo host unsupported" in text
 
 
+def test_cpp_has_cs_three_conditions_under_its_own_names(tmp_path, monkeypatch):
+    """g++ 12 is gcc 12: the AddressSanitizer row reads the course's gxx and says C++; the
+    host limit on Windows and container-only validation are C's."""
+    from tutor.doctor_languages import cpp
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(c, "_bits_on_host", lambda: (32, ""))
+    course = SimpleNamespace(root=tmp_path, runner="host", ws=SimpleNamespace(
+        effective_requires={"python": "3.11", "gxx": "12"}))
+
+    [row] = cpp.machine_checks(_no_process, course)
+    assert row.status == "WARN" and row.text.startswith("C++ AddressSanitizer may hang")
+    assert 'set gxx = "14"' in row.next_step
+    course.ws.effective_requires["gxx"] = "14"
+    assert cpp.machine_checks(_no_process, course) == []
+    assert cpp.platform_problem("win32", "host").startswith("C++ runs in WSL")
+    assert cpp.platform_problem("win32", "container") is None
+    assert cpp.DOCTOR.validation_needs_container
+
+
 def test_native_windows_platform_limit_is_only_for_host(tmp_path, rig, monkeypatch, capsys):
     monkeypatch.setattr(sys, "platform", "win32")
     root = support.course(tmp_path, declarations="[languages.c]\n")

@@ -36,6 +36,7 @@ import tomlkit
 
 from tutor import (
     compat,
+    compiled,
     container,
     course_requirements,
     image_recipe,
@@ -58,7 +59,9 @@ RUNNERS = ("container", "host")
 # What each special [requires] name stands for; any other name is a pip package.
 # What each name in [requires] is, as the page says it (N_(): translated when shown).
 KINDS = {"python": N_("Python version"), "java": N_("JDK (Java)"), "hadoop": N_("Hadoop"),
-         "gcc": N_("C compiler")}
+         "gcc": N_("C compiler"), "gxx": N_("C++ compiler (g++)")}
+# The compilers among them: checked on this machine by asking gcc and g++ (envcheck).
+COMPILERS = ("gcc", "gxx")
 MODULE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")  # a top-level module, as allow_imports holds
 HADOOP_DOWNLOAD = "about 730 MB"  # measured 2026-11-05, see image_recipe.HADOOP_MIRRORS
 # What an image weighs, for scale: the two built here on 2026-11-06.
@@ -84,9 +87,11 @@ class Check:
 
 
 def differs(result: dict) -> bool:
-    """A `gcc` this machine has, of another version or another make (macOS's gcc is clang):
-    the learner's own runs compile with it, and validation uses the image's gcc."""
-    return result.get("name") == "gcc" and bool(result.get("found")) and not result.get("ok")
+    """A `gcc` (or `g++`, [requires] gxx) this machine has, of another version or another
+    make (macOS's are clang): the learner's own runs compile with it, and validation uses
+    the image's."""
+    return (result.get("name") in COMPILERS and bool(result.get("found"))
+            and not result.get("ok"))
 
 
 @dataclass(frozen=True)
@@ -106,14 +111,17 @@ def venv_python(course: Course) -> Path:
     return workspace.venv_python(course.workspace.root / ".venv")
 
 
-def is_c_course(course: Course) -> bool:
-    """Whether the course declares C ([languages.c])."""
-    return languages.is_c(_data(course))
+def compiled_language(course: Course) -> compiled.Compiled | None:
+    """The compiled language the course declares (C; C++ once a course can declare it), or
+    None: what a static check cannot bound, so its tests run only in a container."""
+    return languages.compiled_language(_data(course))
 
 
-def c_without_container(course: Course) -> bool:
-    """A C course whose tests would not run in a container: no batch can start."""
-    return is_c_course(course) and runner(course) != "container"
+def compiled_without_container(course: Course) -> compiled.Compiled | None:
+    """The course's compiled language when its tests would not run in a container (no batch
+    can start then), else None."""
+    language = compiled_language(course)
+    return language if language and runner(course) != "container" else None
 
 
 def runner(course: Course) -> str | None:
@@ -370,9 +378,11 @@ def save_runner(course: Course, chosen: str, understood: bool) -> list[str]:
     """[isolation] runner = chosen; the table's other keys stay."""
     if chosen not in RUNNERS:
         return [_("Choose where tests run: container or host.")]
-    if chosen == "host" and languages.is_c(_data(course)):
-        return [_("A C course's tests run only in a container: a static check cannot bound "
-                  "what C code does (docs/design/execution.md, \"C\").")]
+    if chosen == "host" and (language := compiled_language(course)):
+        # The language's name is filled in, so a C course reads what it always read.
+        return [_("A %(language)s course's tests run only in a container: a static check "
+                  "cannot bound what %(language)s code does (docs/design/execution.md, "
+                  "\"C\").") % {"language": language.title}]
     if chosen == "host" and not understood:
         return [_("To run tests on this machine, tick that you understand generated code "
                   "then runs with your rights.")]
@@ -437,10 +447,10 @@ def draft_view(course: Course) -> DraftView:
 
 def prefix(kind: str, version: str) -> str:
     """What the version box starts with: a slide's "3.5.1" as 3.5, any 3.5.x, since pinning
-    the patch release is rarely meant; Java and gcc by their major version only. The slide's
+    the patch release is rarely meant; Java, gcc and g++ by their major version only. The slide's
     own version stays in view next to the box."""
     parts = version.split(".")
-    return ".".join(parts[:1] if kind in ("java", "gcc") else parts[:2])
+    return ".".join(parts[:1] if kind in ("java", *COMPILERS) else parts[:2])
 
 
 def setup_model(course: Course) -> str | None:
@@ -500,13 +510,17 @@ def accept(course: Course, chosen: dict[str, str]) -> list[str]:
         table[_listed(table, name) or name] = version
     checked, problems = check_requires(list(table), list(table.values()), runner(course))
     problems = problems or save_requires(course, checked)
-    # gcc is C's toolchain: accepting it adds C to the course's languages (owner,
-    # 2026-11-07), with the version just written.
-    if not problems and "gcc" in chosen and not is_c_course(course):
-        # Imported here: languages_page imports this module for its [requires] rules.
-        from tutor.gui import languages_page
+    # A compiler is a language's toolchain: accepting gcc adds C to the course's languages
+    # (owner, 2026-11-07), and gxx C++, with the version just written. Not for a course
+    # with a compiled language already: a C++ course that lists gcc beside gxx stays a C++
+    # course. With both ticked at once the course becomes a C++ one (a C++ course's
+    # lectures compile C as well, seldom the other way round); the page can change it.
+    for language in (languages.CPP, languages.C):
+        if not problems and language.toolchain in chosen and not compiled_language(course):
+            # Imported here: languages_page imports this module for its [requires] rules.
+            from tutor.gui import languages_page
 
-        problems = languages_page.add_language(course, languages.C.key)
+            problems = languages_page.add_language(course, language.key)
     return problems
 
 

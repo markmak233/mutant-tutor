@@ -15,13 +15,15 @@ import tomllib
 import warnings
 from pathlib import Path
 
-from tutor import execution
+from tutor import compiled, execution
+from tutor.answer_hiding import hides_answers
 from tutor.attempt_records import Tally, write_attempt
 from tutor.attempt_transport import EVENT_FILE
 from tutor.attempts import exercise_of
 from tutor.config import WorkspaceError, load_workspace
 from tutor.container import ContainerError, image_for
-from tutor.testkit_c import C_FLAGS_ENV, DEFAULT_FLAGS, course_flags
+from tutor.languages import CODE_SUFFIX
+from tutor.testkit_c import C_FLAGS_ENV, course_flags
 from tutor.validation.safety import config_files
 
 DEFAULT_TIMEOUT_S = 300.0
@@ -39,6 +41,13 @@ def _positive_seconds(raw: str) -> float:
     except ValueError:
         pass
     raise argparse.ArgumentTypeError("timeout must be a positive finite number of seconds")
+
+
+def _source_digest(raw: str) -> str:
+    """Validate the full SHA-256 passed by a queued save-and-test action."""
+    if len(raw) != 64 or any(char not in "0123456789abcdef" for char in raw):
+        raise argparse.ArgumentTypeError("source digest must be a lowercase SHA-256 hex string")
+    return raw
 
 
 def _course(exercise: Path):
@@ -62,9 +71,12 @@ def _course(exercise: Path):
 
 def _files(exercise: Path) -> tuple[dict[str, Path], str]:
     """Select only practice input; refuse config, links and credentials before copying."""
-    students = [name for name in ("student.py", "student.c") if (exercise / name).is_file()]
+    # One student file, in one of the languages an exercise can be in (student.py,
+    # student.c, student.cpp): two would leave open which one the tests are for.
+    known = [f"student{suffix}" for suffix in CODE_SUFFIX.values()]
+    students = [name for name in known if (exercise / name).is_file()]
     if len(students) != 1 or not (exercise / "test_student.py").is_file():
-        raise ValueError("need test_student.py and exactly one student.py or student.c")
+        raise ValueError(f"need test_student.py and exactly one of {', '.join(known)}")
     files = {p.name: p for p in sorted(exercise.iterdir())
              if not p.name.startswith(".") and p.name not in _EXCLUDED
              and p.suffix not in (".pyc", ".o", ".exe")}
@@ -119,6 +131,8 @@ def main(argv: list[str] | None = None, *, run_tests=None) -> int:
     verbosity.add_argument("-q", action="store_true", help="less verbose")
     parser.add_argument("--timeout", type=_positive_seconds, default=DEFAULT_TIMEOUT_S,
                         metavar="SECONDS", help="wall-clock limit (default: 300 seconds)")
+    parser.add_argument("--source-digest", type=_source_digest, metavar="SHA256",
+                        help="run only if the staged student file matches this SHA-256")
     args = parser.parse_args(argv)
     try:
         exercise = args.exercise.expanduser().resolve()
@@ -128,17 +142,30 @@ def main(argv: list[str] | None = None, *, run_tests=None) -> int:
         if partitions <= 0:
             raise ValueError("TUTOR_PARTITIONS must be a positive integer")
         env = {"TUTOR_PARTITIONS": str(partitions)}
-        if student.endswith(".c"):
-            if "c" not in data.get("languages", {}):
-                raise ValueError("C practice requires [languages.c] in workspace.toml")
-            flags = course_flags(exercise)
-            env[C_FLAGS_ENV] = json.dumps(list(DEFAULT_FLAGS) if flags is None else flags)
-        options = execution.LearnerOptions(student, args.selection, -1 if args.q else args.v)
+        # A compiled exercise (student.c, student.cpp): the course must have declared its
+        # language, and the tests compile with that language's flags, the course's own or
+        # the defaults, as validation does.
+        language = compiled.of_suffix(Path(student).suffix)
+        if language:
+            if language.key not in data.get("languages", {}):
+                raise ValueError(f"{language.title} practice requires [languages.{language.key}] "
+                                 "in workspace.toml")
+            flags = course_flags(exercise, language)
+            env[C_FLAGS_ENV] = json.dumps(list(language.default_flags) if flags is None
+                                          else flags)
+        # A hand-calculation batch hides its expected values: the run prints each test's
+        # name and result only, as the batch's pytest.ini does for an IDE run.
+        hide = hides_answers(exercise)
+        options = execution.LearnerOptions(student, args.selection, -1 if args.q else args.v,
+                                           hide_answers=hide, source_digest=args.source_digest)
         image = image_for(files.values())
         print(f"{workspace.course}: {identity[0]}/{identity[1]}; image {image}; "
               f"limit {args.timeout:g} s; temporary copy", flush=True)
         if args.selection:
             print(f"Selected tests: {args.selection}", flush=True)
+        if hide:
+            print("Hand-calculation batch: each test's name and result only, no expected "
+                  "values.", flush=True)
         print("Checking the course image (Docker may need to wake)...", flush=True)
         result = (run_tests or execution.run_pytest)(
             files, args.timeout, env, learner=options, on_output=_output)

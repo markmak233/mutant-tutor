@@ -334,7 +334,7 @@ def test_unsupported_declarations_are_reported_once(tmp_path, rig, capsys, monke
                                                   declaration):
     root = course(tmp_path, declarations=declaration)
     # Include envcheck's duplicate so the diagnostic must deduplicate across C1 and C4 too.
-    problem = ("[languages.java]: java is not supported yet (exercises can be in Python or C)"
+    problem = ("[languages.java]: java is not supported yet (exercises can be in Python, C or C++)"
                if "languages" in declaration else envcheck.requires_problems({"javac": "17"})[0])
     rig.requirements = [envcheck.CheckResult("unsupported", "17", None, problem)]
     assert doctor.main([str(root)], run=rig) == 1

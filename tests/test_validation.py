@@ -149,7 +149,7 @@ def test_metadata_that_breaks_the_format_skips_every_other_rule(tmp_path, metada
     assert report.result("0").status is Status.FAIL
     assert expected in report.result("0").detail
     others = [r for r in report.results if r.rule != "0"]
-    assert [r.status for r in others] == [Status.SKIPPED] * 8
+    assert [r.status for r in others] == [Status.SKIPPED] * 9
     assert all(r.duration_s == 0.0 for r in others)
     assert not report.valid
 
@@ -173,7 +173,7 @@ def test_unsafe_code_is_never_run(tmp_path, extra_files, expected):
     assert report.result("safe").status is Status.FAIL
     assert expected in report.result("safe").detail
     later = [r for r in report.results if r.rule not in ("0", "safe")]
-    assert [r.status for r in later] == [Status.SKIPPED] * 7
+    assert [r.status for r in later] == [Status.SKIPPED] * 8
     assert all(r.duration_s == 0.0 for r in later)
     assert not report.valid
 
@@ -636,7 +636,7 @@ def test_cli_saves_the_report_as_json(tmp_path):
     assert data["exercise_id"] == "demo"
     assert data["valid"] is False
     assert [r["rule"] for r in data["results"]] == ["0", "safe", "1", "2", "3", "4", "5", "api",
-                                                 "main"]
+                                                 "main", "ex"]
     assert data["results"][4]["status"] == "FAIL"  # zero mutants fails rule 3
     assert "validated_at" in data and "tool_commit" in data
 
@@ -814,11 +814,13 @@ def test_every_framework_the_format_allows_is_light_or_heavy():
     an unlisted one would silently count as heavy."""
     from typing import get_args
 
-    from tutor.schema import CMetadata
+    from tutor.schema import CMetadata, CppMetadata
     from tutor.validation.exercise import HEAVY_FRAMEWORKS, LIGHT_FRAMEWORKS
 
+    # Every model of the format: Python's frameworks, then each compiled language's own.
     allowed = {*get_args(Metadata.model_fields["framework"].annotation),
-               *get_args(CMetadata.model_fields["framework"].annotation)}
+               *get_args(CMetadata.model_fields["framework"].annotation),
+               *get_args(CppMetadata.model_fields["framework"].annotation)}
     assert allowed == LIGHT_FRAMEWORKS | HEAVY_FRAMEWORKS
     assert not LIGHT_FRAMEWORKS & HEAVY_FRAMEWORKS
 
@@ -1143,13 +1145,42 @@ def test_a_c_exercises_owner_candidates_are_its_student_c_and_c_copies(tmp_path)
     ]
 
 
-def test_a_models_file_in_a_c_exercise_is_never_run(tmp_path):
-    """The model writer is Python-only, so a model's file in a C exercise has no static
-    check here: it is skipped, never run unchecked."""
+def test_a_models_c_file_is_read_by_cs_static_check_before_it_may_run(tmp_path):
+    """A model's file in a C exercise gets the check rule `safe` gives the exercise's own
+    C files (csource.py); one in another language is never run, no check here fitting it."""
+    from tutor.validation import csource
+
     root = tmp_path / "ex"
     shutil.copytree(EXAMPLES / "station-drop-low-c", root,
                     ignore=shutil.ignore_patterns("validation.json"))
     ex = load_exercise(root / "exercise", root / "solution")
+    headers = csource.C_HEADERS
+    reference = root / "solution" / "reference.c"
+    unsafe = root / "unsafe.c"
+    unsafe.write_text("#include <unistd.h>\n" + reference.read_text(encoding="utf-8"),
+                      encoding="utf-8")
+    python_file = root / "correct.py"
+    python_file.write_text("def f():\n    return 1\n", encoding="utf-8")
 
-    assert heldout._model_hazards(ex, root / "solution" / "reference.c", frozenset()) == [
-        "a model's c file: no static check for it here yet"]
+    assert heldout._model_hazards(ex, reference, headers) == []  # includes "student.h"
+    [found] = heldout._model_hazards(ex, unsafe, headers)
+    assert "#include <unistd.h> is not allowed" in found
+    assert heldout._model_hazards(ex, python_file, headers) == [
+        "a .py file in a c exercise: no static check fits it"]
+
+
+def test_a_c_exercises_model_files_are_its_c_files(tmp_path):
+    solution = tmp_path / "solution"
+    folder = solution / "heldout" / "model"
+    folder.mkdir(parents=True)
+    for name in ("correct.c", "slides.c", "wrong_01.c", "correct.py", "notes.c"):
+        (folder / name).write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (folder / "meta.json").write_text(json.dumps({"notes": {"wrong_01.c": "off by one"}}),
+                                      encoding="utf-8")
+
+    found = model_candidates(solution, ".c")
+
+    assert [(c.kind, c.label, c.note) for c in found] == [
+        (CORRECT, "model correct.c", ""), (SLIDES, "model slides.c", ""),
+        (WRONG, "model wrong_01.c", "off by one")]
+    assert [c.label for c in model_candidates(solution)] == ["model correct.py"]

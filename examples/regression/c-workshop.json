@@ -1,0 +1,101 @@
+[
+ {
+  "id": "average-of-input",
+  "knowledge_point": "Reading numbers with scanf until the input ends, and dividing as double",
+  "lecture": "week1",
+  "slides": "1.7-1.7",
+  "type": "implementation",
+  "interface": "file",
+  "framework": "c",
+  "notes": "A whole program reads whole numbers from standard input until the input ends and prints a count and an average with a fixed number of decimals. Check: the loop tests what scanf returns; numbers separated by spaces and by line breaks; one number; negative numbers; an average with a fractional part (integer division would print it wrong); empty input prints the stated message and does not divide by zero; exit status 0.",
+  "reason": "Slide 1.7 joins the two points of week 1 that beginners get wrong together: testing scanf's result and casting before dividing."
+ },
+ {
+  "id": "count-in-range",
+  "knowledge_point": "Functions with parameters passed by value and a returned result",
+  "lecture": "week1",
+  "slides": "1.6-1.6",
+  "type": "implementation",
+  "interface": "function",
+  "framework": "c",
+  "notes": "One or two small functions that take numbers by value and return a result computed with a loop and a condition (for example how many whole numbers between two bounds pass a test), called by a given driver. Check: bounds given in either order or an empty range as the statement defines it, a range of one number, negative bounds, both bounds included, and that the function returns its result and prints nothing.",
+  "reason": "Slide 1.6 separates returning from printing and shows arguments are copies; a function called by a driver is the smallest exercise that tests the return value alone."
+ },
+ {
+  "id": "trail-summary-format",
+  "knowledge_point": "printf formats that match each value's type, and casting before a division",
+  "lecture": "week1",
+  "slides": "1.2-1.3",
+  "type": "implementation",
+  "interface": "file",
+  "framework": "c",
+  "notes": "A whole program reads a fixed, small number of values of different types from standard input (for example two whole numbers and one number with a fractional part) and prints a few lines, each with a stated format: a whole number, a number with a stated number of decimals, a quotient of two whole numbers as a fraction, and a remainder. The statement gives every output line exactly, with its spacing. Check: a quotient with a fractional part (an integer division prints it wrong, and so does a cast applied after the division); a quotient that is whole still prints its decimals; the remainder; rounding to the stated decimals; a negative value; exit status 0.",
+  "reason": "Slides 1.2 and 1.3 give the formats and the cast; the first real C batch failed its first draft on exactly these (a printf format, a computed fraction), so the set keeps one item there."
+ },
+ {
+  "id": "largest-gap",
+  "knowledge_point": "Passing an array and its length to a function",
+  "lecture": "week2",
+  "slides": "2.1-2.2",
+  "type": "implementation",
+  "interface": "function",
+  "framework": "c",
+  "notes": "A function takes a const int array and its length and returns one value computed over neighbouring items (for example the largest difference between two consecutive items). Check: the loop never reads position n or position -1 (the sanitizer stops a read past the end); length 0 and length 1 give the value the statement defines; the largest value at the first pair and at the last pair; negative items; all items equal; the array is not changed.",
+  "reason": "Slide 2.2 says the length must be passed because the function cannot work it out; a loop over neighbours is where the off-by-one read past the end shows."
+ },
+ {
+  "id": "count-trail-name-fix",
+  "knowledge_point": "Comparing and measuring strings with strcmp and strlen, not with ==",
+  "lecture": "week2",
+  "slides": "2.3-2.4",
+  "type": "debugging",
+  "interface": "function",
+  "framework": "c",
+  "notes": "The student gets one or two short functions over an array of strings that compile and give wrong results, with the bugs the slides name (two strings compared with ==, a length counted with the final '\\0' or without stopping at it), and repairs them; a given driver calls them. Check: a name that is equal in letters and stored elsewhere is found (== would miss it); a name that only starts the same is not; no match gives 0; several matches; the empty string; a length of 0; the strings and the array are not changed.",
+  "reason": "The set's one debugging item: a different exercise type takes a different part of the prompts, and slide 2.4 says why == is wrong for strings."
+ },
+ {
+  "id": "lowest-and-highest",
+  "knowledge_point": "Pointers as parameters: giving back two results through addresses",
+  "lecture": "week2",
+  "slides": "2.6-2.6",
+  "type": "implementation",
+  "interface": "function",
+  "framework": "c",
+  "notes": "A function takes an array, its length and two pointers, and stores two results in the caller's variables through them (for example the positions of the lowest and of the highest item), returning whether it could. Check: both variables are written through the pointers; ties keep the first position; one item; the extremes at the first and at the last position; length 0 returns the failure value and writes nothing through the pointers.",
+  "reason": "Slide 2.6 explains why scanf takes an address; writing through two output parameters is the direct practice of it."
+ },
+ {
+  "id": "shift-trail",
+  "knowledge_point": "Changing a struct through a pointer with ->",
+  "lecture": "week3",
+  "slides": "3.1-3.2",
+  "type": "implementation",
+  "interface": "function",
+  "framework": "c",
+  "notes": "A struct type is given in a header. One function takes a pointer to a struct and changes its fields; another takes a pointer to a const struct and returns a value computed from the fields. Check: the caller's struct is changed (a function taking the struct by value would change a copy); the fields not named stay as they were; the computed value uses a double division where the statement asks for a fraction; a field value of zero where the statement defines the result.",
+  "reason": "Slide 3.2 contrasts a struct passed by value with one passed by address; the exercise fails exactly when the copy is changed instead."
+ },
+ {
+  "id": "collect-above-limit",
+  "knowledge_point": "Allocating a block with malloc, filling it, and who frees it",
+  "lecture": "week3",
+  "slides": "3.3-3.4",
+  "type": "implementation",
+  "interface": "function",
+  "framework": "c",
+  "notes": "A function takes an array and its length, allocates a new block with malloc, copies into it the items that pass a test, stores how many through a pointer, and returns the block for the caller to free. Check: the block holds the right items in the original order; the count is right; no write past the block (the sanitizer stops it); no leak inside the function (on Linux the leak check reports one); when nothing passes, the count is 0 and the result is what the statement defines; the input array is not changed.",
+  "reason": "Slide 3.3 gives the rules of malloc and free; returning a block that the caller frees is the first place ownership has to be stated and kept."
+ },
+ {
+  "id": "total-of-valid-lines",
+  "knowledge_point": "Reading line by line with fgets and taking values out of a line with sscanf",
+  "lecture": "week3",
+  "slides": "3.6-3.6",
+  "type": "implementation",
+  "interface": "file",
+  "framework": "c",
+  "notes": "A whole program reads lines of a word and a whole number from standard input until the input ends, adds up the numbers of the good lines, counts the lines it skipped, and prints both in the stated format. The statement says what a good line is and how long a word and a line may be. Check: fgets's result ends the loop; a line with a word and no number is skipped and the lines after it still count; an empty line is skipped; a last line with no line break counts; only bad lines; empty input; a negative number; the word is read with a width, so a word of the longest allowed length does not write past its array (the sanitizer stops it); exit status 0.",
+  "reason": "Slide 3.6 is the course's way to read input safely; the first real C batch failed a first draft on what a read returns at the end of the input, which this item meets through fgets."
+ }
+]

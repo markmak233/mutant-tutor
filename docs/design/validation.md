@@ -62,7 +62,7 @@ explained before code since it touches `validation/`):
   function and MRJob entry points have no dots, file-level Spark ones are `Class.run`; in a
   manifest, priority marks name listed exercises, each at most once.
 - The models are also exported as JSON Schema files in `schemas/` (`python -m tutor.schema
-  --export`; a C exercise's model as `metadata-c.schema.json`), so an assistant that is not running Python, and phase 3's structured output,
+  --export`; a C exercise's model as `metadata-c.schema.json`, a C++ one's as `metadata-cpp.schema.json`), so an assistant that is not running Python, and phase 3's structured output,
   read the same definition; a test fails if the exported files differ from the models.
   JSON Schema holds the fields only, not the cross-field rules, so `python -m tutor.schema`
   stays the check that counts.
@@ -112,6 +112,39 @@ Rule 5 and the API check (phase 1g):
   exercise from before the rule) are n/a. The pipeline asks for the block and writes
   `standalone: true` unless the model chose false. The skeleton's block raises
   NotImplementedError until the student writes the function, which is expected.
+- Rule `ex` (owner, 2026-12-07): for a whole program in C or C++, the reference, given
+  the input the question's Example shows, prints what the Example shows
+  (`validation/example.py`). Why: the tests and the Example are written apart, and a
+  repair that corrects the tests' expected values leaves the Example as it was; a learner
+  who compares their output with it is then misled by the question, and no other rule
+  reads it (found by reading the C++ regression set's exercises: an Example with three
+  spaces too few in every padded line, in an exercise every rule passed). The Example is
+  read from the student file's opening comment, as one `text` block in one of the two
+  shapes the hand-written examples show (the labels `input` and `output` on lines of
+  their own; or each label opening its content, later lines indented to that column). Its
+  input goes to the reference through a test file the rule writes, run as every rule's
+  tests are (the course's container); lines are compared without the white space at
+  their end and without empty lines at the end of the output, and leading and inner
+  spaces count. Only what is printed is compared, not the exit status. It runs once rule
+  1 has passed, beside rules 2 to 5, so a difference is the Example's fault and the
+  failure says so to the repair round. Not applicable, never a failure: Python, a
+  function exercise (its Example is a call), and an Example in any other shape, since a
+  guess would fail a good exercise. Measured before it became a rule, on 28 whole-program
+  exercises (the C++ set's two runs with every draft, the two examples, a demo course, a
+  C course): 23 agree, 5 differ and each is a wrong Example (four are one exercise's
+  rounds), 1 of the C course's is not read; none was a false alarm. First run inside a
+  generation (2026-12-08, the C++ set, four whole programs): ok on every final draft,
+  skipped while rule 1 failed, and FAIL once, on a repair's draft whose Example put an
+  empty line between its last input line and `output` and showed an output line for it.
+  The model meant the empty line as input; the rule reads the one blank line before
+  `output` as the separator, as the hand-written examples have it. So that Example was
+  ambiguous, not a wrong number, and the repair removed the empty line and its output
+  line: the Example lost that case. An empty last input line cannot be shown in this
+  shape. Still not measured: how many repair rounds it adds, since rule 3 failed in the
+  same draft and the round would have run without it. An older exercise whose Example is wrong becomes INVALID
+  when validated again. What it does not see: hints, assumptions and comments left
+  behind by a repair, and every function exercise (11 of the set's 19); an Example
+  written as the driver's input would bring those in, at the price of a prompt change.
 - Measured 2026-10-24 for rules 1-3, 5 and api: `station-average-rdd` about 29 s,
   `station-max-file` about 61 s.
 
@@ -418,7 +451,9 @@ or a mutant (`validation/heldout.py`; rules 1, 4 and 5 take an optional candidat
   (a week 7 question counts a bucket in full where the slides halve it). Step 2 below
   targets that.
 
-Step 2 (built 2026-10-31): another model writes candidates from the question alone.
+Step 2 (built 2026-10-31; for C exercises since 2026-12-05, as `.c` files from prompts of
+their own, see docs/design/execution.md, "C", step 4b): another model writes candidates
+from the question alone.
 `tutor/heldout_writer.py` (outside `validation/`, which stays free of LLMs) asks it, per
 exercise, for `correct.py` (the question as written), `slides.py` (the task the way the
 slides do it, with one sentence on where the question departs from them) and up to three
@@ -528,6 +563,41 @@ Their slides flags remain, as they should: the departure is now stated.
     average against 275) and all rated clear. Those three ratings carry a note saying so,
     so the teaching-quality judge (3b) is not calibrated against them as unclear content.
     The examples' Concepts show the shape (general knowledge in place of slides).
+  - No rule checks that a Concept keeps to this (measured 2026-12-08, no model called).
+    The fault: a Concept that gives the method of its own exercise, as pseudocode or
+    numbered steps, which the generate prompt forbids in the words above. It was seen in
+    the C++ regression set's third run and then counted: about 15 of the set's 29 saved
+    exercises have it in some form (the reading of 2026-12-07 had recorded one). Two
+    deterministic checks were measured on the 180 saved exercises that have a Concept,
+    over six courses, and neither is made a rule:
+    1. A part after the first whose heading names no slide. 41 parts in 35 exercises. Read
+       against each exercise's Task: 12 parts (10 exercises) give the exercise's method,
+       3 are in between, 26 (22 exercises) are the lecture's content under a heading
+       without its slide ("Properties", "Why ..."). All 8 parts of the C++ set are the
+       method; of the other courses' 33, 4 are. And it misses: in the C++ set, 11
+       exercises give the method under a heading that does name its slide (a sorting
+       rule written with the exercise's own fields, the member functions of the
+       exercise's class, the loop that is the function).
+    2. A fenced block that uses a function or class name the exercise declares. 23
+       exercises. In the C++ set, 13: 8 give the method, 5 are a name the slide's own
+       example shares (`size`, another class's `add`). The other 10 were not read; by
+       their names at least 6 are the lecture's API, which the exercise declares as a
+       stand-in. It misses about 11 of the set's: a whole program declares no function,
+       and pseudocode need not name the function it is. Counting fields and data
+       members too gives 30 exercises; the added ones were not read.
+    Why none works: whether a passage is the exercise's method is a comparison of
+    meanings, the Concept against the Task; headings and names only happen to go with it.
+    What a good Concept looks like was in the same set: the sorting rule in terms of "the
+    first key, the second key", where two other drafts of the item used its fields. Not
+    checked: the references were not read (the Task's sentences were the measure), only
+    the first 1,800 characters of a part, and what was missed outside the C++ set. Left
+    open, the owner's choice: leave it as a known limit of learn mode (a review exercise
+    has no Concept); a criterion for the teaching judge, which marks and does not repair,
+    at the price of calibrating its prompt again; or a Concept written by a call of its
+    own that sees the slides and the knowledge point and not the exercise, which cannot
+    give away what it has not seen, at the price of a call and of the pinned prompts.
+    The owner chose the last (2026-12-08): generation.md, "A Concept written by a call
+    of its own"; behind a setting, off until a run measures it.
   - `question.md` next to student.py is the same text as Markdown, made by code from the
     docstring (no model, so they never disagree), labels as headings (the plain layout the
     pipeline still writes; the format below replaces it for hand-made questions); existing batches
@@ -581,7 +651,26 @@ Their slides flags remain, as they should: the departure is now stated.
     the line under the title (from metadata.json and the batch mode), the contents line,
     the rules and "How to run", into which a `## Run` section's commands and notes are
     folded (`tutor/question.py`; a docstring not starting with `# ` is the plain layout,
-    rendered as before). The docstring is a raw string so LaTeX keeps its backslashes: in
+    rendered as before). The program's line (owner, 2026-12-05): "How to run" printed a
+    bare `python student.py` for every plain-layout exercise, also for a file-level Spark
+    or MRJob program that needs its input and output named, while the real command stood
+    in the text above: 16 exercises of the first four batches, whose bare command printed
+    a usage line, failed on `sys.argv` or waited on standard input. No later batch had it
+    (15 file-level exercises, each with a `## Run`), but nothing in the code held that:
+    a Markdown question without `## Run` got the bare command too, and no file-level Spark
+    exercise has been generated in the Markdown layout yet. Now the plain layout reads the
+    commands the question itself gives (`question.program_commands`: every
+    `python student.py ...`, a pipeline around it included, as written); a command with a
+    placeholder (`<input_dir>`) is shown as a comment, since a shell would read it as a
+    redirection; and in both layouts a program that takes arguments (a file-level
+    exercise, or code reading `sys.argv`) and names no command gets a note in place of the
+    bare command. Never guessed from the code: a wrong argument order is worse than none.
+    A `## Run` section's commands are still moved as written and never checked (an
+    example's `< input.txt` names a file that is not there): a check that a file-level
+    question has a command that runs would be a change to generation, left until a
+    question comes without one. The four old batches got only their "How to run" section
+    written again, by a one-off script: `python -m tutor.question` on a whole batch would
+    have undone two questions fixed by hand in question.md (2026-10-31). The docstring is a raw string so LaTeX keeps its backslashes: in
     a plain one Python reads `\frac` as a form feed and `\neq` as a line break, without
     an error, so a draft whose docstring holds a backslash and is not raw is a format
     failure sent to repair. The four examples were rewritten in the layout, since a model
@@ -596,6 +685,14 @@ Their slides flags remain, as they should: the departure is now stated.
     assumptions stated in Slides, 60 formulas rendering. One flaw: `$m = |S|$` in a table
     row, where every `|` ends a cell; the renderer now writes `\vert` there. Kept in the
     private workspace's experiments, not among the batches.
+    Tables padded (owner, 2026-11-16, on week 9's questions): a model writes a table's
+    cells with no padding, so its `|`s zigzag when student.py is read in an editor, though
+    the table renders well. `question.align_tables` pads every column to its widest cell
+    when a draft is written (`graph/drafts.write_draft`), so student.py, the skeleton and
+    question.md agree and line up; only spaces inside table rows change. Not the prompt:
+    it is pinned, and a model rarely counts spaces right. A wide (CJK) character counts
+    two columns; `\|` stays inside its cell; a table whose rows differ in cell count is
+    left as written. New batches only: existing student.py files hold the owner's work.
   - `review`: one or several weeks mixed, fuller tasks leaning file-level (closer to labs and
     projects), a bare skeleton. The tutor helps only when asked, first naming just the kind of
     error, and leaves the fix to the owner. Exercises may combine knowledge points, as a

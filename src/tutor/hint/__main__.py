@@ -13,8 +13,10 @@ certain layer first:
 3. a model's hint, when the workspace names a `hint` model in [llm.roles] (--no-llm skips
    it): your code goes to that model's provider, the solution never does. Asking again
    without changing your code gives a more specific hint, up to level 3.
-Otherwise it shows your first real error and points to hints.md. A batch's mode comes from
-its manifest.json. Each hint is logged in the workspace's attempts.jsonl.
+Otherwise it shows your first real error and points to hints.md; in a hand-calculation
+batch (tutor.answer_hiding) only the names of the failing tests, as the error would print
+the expected value, which is the answer. A batch's mode comes from its manifest.json. Each
+hint is logged in the workspace's attempts.jsonl.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from tutor import compiled
+from tutor.answer_hiding import hides_answers
 from tutor.attempts import ATTEMPTS_FILE, exercise_of
 from tutor.config import WorkspaceError, load_env, load_workspace
 from tutor.container import ContainerError
@@ -35,7 +39,7 @@ from tutor.hint.rules import Hint, first_rule
 from tutor.languages import student_path
 from tutor.llm import LLMError, config_for, roles
 from tutor.testkit import DEFAULT_PARTITIONS, PARTITIONS_ENV
-from tutor.validation.checks import failure_excerpt
+from tutor.validation.checks import failure_blocks, failure_excerpt
 from tutor.validation.exercise import TEST_FILE, ExerciseError, load_exercise
 
 
@@ -65,7 +69,7 @@ def hint_for(exercise_dir: Path, run_tests=run_pytest, say=print,
     def run(candidate: Path):
         return run_tests(ex.run_files(candidate), timeout, env)
 
-    student = exercise_dir / ex.student_file  # student.py, or student.c in a C exercise
+    student = exercise_dir / ex.student_file  # student.py, student.c or student.cpp
     result = run(student)
     if result.outcome is Outcome.PASSED:
         return None
@@ -86,7 +90,7 @@ def hint_for(exercise_dir: Path, run_tests=run_pytest, say=print,
             say(f"(note on the exercise: its tests cannot tell {a} from {b})")
     found = mutants.matches(mutants.signature(result.output), known)
     exact = [m for m in found if m.exact]
-    files = {path.stem: path for path in ex.mutants}  # mutants/<name>.py or .c
+    files = {path.stem: path for path in ex.mutants}  # mutants/<name>.py, .c or .cpp
     if len(exact) > 1:
         # The tests cannot tell these mistakes apart, so neither can a hint.
         described = [mutants.bug_of(files[m.mutant]) for m in exact]
@@ -128,9 +132,17 @@ def hint_for(exercise_dir: Path, run_tests=run_pytest, say=print,
             # first error. The key records why in attempts.jsonl.
             key = f"llm-{e.kind}"
             note = f" (no model hint: {e})" if e.kind == "error" else ""
+    more = "\nhints.md has three hints, each more specific than the last."
+    if exercise_dir.parent.name == "exercises" and hides_answers(exercise_dir):
+        # A hand-calculation batch: neither assertions nor parameter IDs are safe to
+        # display. Report each failing function once, even if several of its cases fail.
+        names = dict.fromkeys(name.partition("[")[0] for name, _ in failure_blocks(result.output))
+        failing = ", ".join(names) if names else "see which with tutor test or pytest"
+        return Hint("none", key, f"no known mistake matches{note}; the tests that fail: "
+                    + failing + more)
     first = failure_excerpt(result.output, per_test=6, limit=800) or result.output[-800:]
     return Hint("none", key, f"no known mistake matches{note}; your first error:\n" + first
-                + "\nhints.md has three hints, each more specific than the last.")
+                + more)
 
 
 def code_hash(exercise_dir: Path) -> str:
@@ -209,8 +221,8 @@ def main(argv: list[str] | None = None) -> int:
     except (ExerciseError, ContainerError) as e:
         print(f"stopped: {e}", file=sys.stderr)
         return 1
-    # Partitions matter to Spark and MRJob exercises, not to C ones.
-    passed = ("every test passes" if student_path(exercise_dir).suffix == ".c" else
+    # Partitions matter to Spark and MRJob exercises, not to C or C++ ones.
+    passed = ("every test passes" if compiled.of_suffix(student_path(exercise_dir).suffix) else
               "every test passes; also try TUTOR_PARTITIONS=4 pytest test_student.py")
     print(passed if hint is None else f"hint: {hint.text}")
     if hint and hint.key.startswith("level-") and hint.key != "level-3":

@@ -6,10 +6,14 @@ workspace (config.load_workspace: not inside a git repository, names a course).
 
 Only the learner's side is read: `exercises/`, the manifest and the attempt log (each run's
 time, exercise and result, never its `first_error`). Of
-`solutions/`, only the yes or no in validation.json and, through the progress code shared with
-the report, whether the student file still equals the skeleton; never the reference, tests, hints or
-mutants, which matches the tutoring rule. Every name that comes from a URL goes through
-`_child`, so a request cannot reach a folder outside its course or any hidden one.
+`solutions/`, only verdicts: the yes or no in validation.json, the judge's four letters in
+quality.json, the count of flagged checks in heldout.json, and, through the progress code
+shared with the report, whether the student file still equals the skeleton; never the
+reference, tests or mutants, nor a report's reasons, which matches the tutoring rule. The
+exercise's own hints.md is the learner's side (it sits beside the question): the Hints tab
+shows it, each hint closed until opened (gui/hints_page.py).
+Every name that comes from a URL goes through `_child`, so a request cannot reach a folder
+outside its course or any hidden one.
 """
 
 from __future__ import annotations
@@ -19,10 +23,11 @@ import re
 import shutil
 import sys
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from tutor import container, image_recipe, workspace
+from tutor.attempt_records import attempt_result
 from tutor.config import WORKSPACE_FILE, Workspace, WorkspaceError, load_workspace
 from tutor.eval import report
 
@@ -30,6 +35,8 @@ from tutor.eval import report
 # '..', '.drafts' or a path with a separator in it.
 _NAME = re.compile(r"^[\w-][\w.-]*$")
 _HEADING = re.compile(r"^#\s+(.+)$", re.MULTILINE)
+# 12 lowercase hex characters: the SHA-256 prefix attempt_records stores for student files.
+_CODE_HASH = re.compile(r"\A[0-9a-f]{12}\Z")
 
 
 @dataclass(frozen=True)
@@ -86,25 +93,56 @@ class Attempt:
     skipped: int
     duration_s: float | None
     code: str | None  # the snapshot of the learner's file, relative to attempts/
+    # Optional per-test outcome words (test short name -> passed/failed/errors/skipped),
+    # never error text or expected values.
+    tests: dict[str, str] = field(default_factory=dict)
+    # 12-hex SHA-256 prefix of the tested student file (`code_hash`, or older `code` stem).
+    code_hash: str | None = None
 
 
 def exercise_attempts(course: Course, batch: str, exercise: str) -> list[Attempt]:
     """The exercise's logged runs, newest first; a hint request (no result) is not a run."""
     records = report.collect(course.workspace.root)
     found = []
-    for line in records.attempts:
-        if (line.get("batch"), line.get("exercise")) != (batch, exercise) or not line.get("result"):
+    # Read appended records back to front so the stable timestamp sort keeps the most
+    # recently logged result first when two attempts finished in the same second.
+    for line in reversed(records.attempts):
+        result = attempt_result(line)
+        if (line.get("batch"), line.get("exercise")) != (batch, exercise) or not result:
             continue
         if not isinstance(line.get("time"), str):
             continue
-        found.append(Attempt(line["time"][:19].replace("T", " "), str(line["result"]),
+        found.append(Attempt(line["time"][:19].replace("T", " "), result,
                              _count(line, "passed"), _count(line, "failed"),
                              _count(line, "errors"), _count(line, "skipped"),
                              line.get("duration_s") if isinstance(line.get("duration_s"),
                                                                   (int, float)) else None,
-                             str(line["code"]) if isinstance(line.get("code"), str) else None))
+                             str(line["code"]) if isinstance(line.get("code"), str) else None,
+                             _tests(line), _code_hash(line)))
     found.sort(key=lambda a: a.time, reverse=True)
     return found
+
+
+def _code_hash(line: dict) -> str | None:
+    """The 12-hex SHA-256 prefix of the tested student file, from `code_hash` or `code`."""
+    direct = line.get("code_hash")
+    if isinstance(direct, str) and _CODE_HASH.fullmatch(direct):
+        return direct
+    code = line.get("code")
+    if isinstance(code, str):
+        stem = Path(code).stem
+        if _CODE_HASH.fullmatch(stem):
+            return stem
+    return None
+
+
+def _tests(line: dict) -> dict[str, str]:
+    """Keep only well-formed per-test outcome words from an attempt record."""
+    raw = line.get("tests")
+    if not isinstance(raw, dict):
+        return {}
+    return {k: v for k, v in raw.items()
+            if isinstance(k, str) and v in ("passed", "failed", "errors", "skipped")}
 
 
 def _count(line: dict, key: str) -> int:
@@ -179,13 +217,14 @@ def course_view(course: Course) -> CourseView:
 
 def _recent(attempts: list[dict], titles: dict[tuple[str, str], str]) -> list[Run]:
     """The last RECENT_RUNS test runs. A hint request shares the log and has no result."""
-    runs = [line for line in attempts if line.get("result") and isinstance(line.get("time"), str)]
-    runs.sort(key=lambda line: line["time"], reverse=True)  # ISO times sort as text
+    runs = [(line, result) for line in attempts
+            if (result := attempt_result(line)) and isinstance(line.get("time"), str)]
+    runs.sort(key=lambda entry: entry[0]["time"], reverse=True)  # ISO times sort as text
     return [Run(line["time"][:16].replace("T", " "), str(line.get("batch")),
                 str(line.get("exercise")),
                 titles.get((line.get("batch"), line.get("exercise")), str(line.get("exercise"))),
-                str(line["result"]), (line.get("batch"), line.get("exercise")) in titles)
-            for line in runs[:RECENT_RUNS]]
+                result, (line.get("batch"), line.get("exercise")) in titles)
+            for line, result in runs[:RECENT_RUNS]]
 
 
 def task_python(course: Course) -> str:
@@ -296,6 +335,31 @@ def _valid(batch_dir: Path, exercise: str) -> bool | None:
     data = _read_json(folder / "validation.json") if folder else None
     valid = data.get("valid") if data else None
     return valid if isinstance(valid, bool) else None
+
+
+def batch_dir(course: Course, batch: str) -> Path | None:
+    """The batch's folder, to hand to a command that takes a whole batch (the judge, the
+    held-out check); None when the course has no such batch."""
+    return _child(course.workspace.root / "batches", batch)
+
+
+def quality_letters(batch_dir: Path, exercise: str) -> str | None:
+    """The judge's verdict in quality.json as its four letters ("yyny": clear, fits, taught,
+    targets), or None when the exercise was not judged. Only the letters: the evidence beside
+    them quotes the question and the reference, and stays in the judge task's log."""
+    folder = _child(batch_dir / "solutions", exercise)
+    data = _read_json(folder / "quality.json") if folder else None
+    letters = data.get("letters") if data else None
+    return letters if isinstance(letters, str) and re.fullmatch("[yn]{4}", letters) else None
+
+
+def heldout_flagged(batch_dir: Path, exercise: str) -> int | None:
+    """How many checks heldout.json flagged for the exercise (0: none), or None when the
+    held-out check has not run on it. Only the count: a check's detail can quote test output."""
+    folder = _child(batch_dir / "solutions", exercise)
+    data = _read_json(folder / "heldout.json") if folder else None
+    flagged = data.get("flagged") if data else None
+    return flagged if isinstance(flagged, int) and not isinstance(flagged, bool) else None
 
 
 def _mode(batch_dir: Path) -> str:

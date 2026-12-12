@@ -84,6 +84,19 @@ def test_uncovered_versions_are_data_not_commands_and_c_reuses_settings(guide):
     assert "C: existing setup" in text
 
 
+def test_a_cpp_course_gets_cs_part_under_its_own_names(guide):
+    """The same two paragraphs: gxx is what the check reports, CXX or c++ what a run on
+    this machine compiles with."""
+    get, _ = guide
+    text = get('[requires]\ngxx = "14"\n[languages.cpp]\nflags = []\n').get_data(as_text=True)
+    assert '<section id="cpp"><h2>C++: existing setup</h2>' in text
+    assert "C: existing setup" not in text
+    assert "the existing C++ compiler settings" in text
+    assert "C++ validation stays in a container" in text
+    assert ("reports <code>gxx</code>; host C++ tests use <code>CXX</code> or "
+            "<code>c++</code>") in text
+
+
 def test_unknown_platform_and_missing_course_are_rejected(guide):
     """An arbitrary query never selects a file, and the normal course boundary applies."""
     get, client = guide

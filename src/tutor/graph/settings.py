@@ -74,6 +74,16 @@ class GenerationSettings(BaseModel):
     # clear, and question.md now renders the sections.
     concept_lines: int = Field(50, ge=3, le=120, description=(
         "The most lines of a learn-mode question's Concept section."))
+    # Who writes that Concept (owner, 2026-12-08; docs/design/generation.md). "inline": the
+    # generate call, with the rest of the exercise, as since 2026-10-30: about half of a
+    # C++ regression set's Concepts then gave their own exercise's method, against the
+    # prompt's rule. "apart": a call of its own before it, shown the course pages and the
+    # knowledge point and not the exercise (graph/concept.py); the generate call is shown
+    # that Concept and writes none. The default stays "inline" until "apart" is measured:
+    # with it every pinned prompt is byte for byte as it was.
+    concept: Literal["inline", "apart"] = Field("inline", description=(
+        "inline: the generate call writes the Concept with the exercise; apart: a call of "
+        "its own writes it first, from the course pages alone."))
 
     # --- size limits --------------------------------------------------------------------
     # 64,000 since 2026-11-11 (owner): at 32,000 a quarter to a third of DeepSeek Flash's
@@ -114,7 +124,8 @@ DEFAULTS = GenerationSettings()
 # The fields that are also Deps fields (graph/nodes.py): passed to it, and logged with each
 # item. max_count and parallel act on the whole batch instead.
 DEPS_FIELDS = ("max_rounds", "stronger_repair_from", "repair_temperature_step", "thinking",
-               "repair_thinking", "plan_thinking", "oracle_thinking", "concept_lines", "max_tokens",
+               "repair_thinking", "plan_thinking", "oracle_thinking", "concept_lines", "concept",
+               "max_tokens",
                "max_tokens_no_thinking", "item_token_budget", "context_chars", "mode",
                "hide_answers")
 

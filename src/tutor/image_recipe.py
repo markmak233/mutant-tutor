@@ -42,8 +42,9 @@ HADOOP_MIRRORS = ("https://downloads.apache.org/hadoop/common",
 # Every image has these: the validator's rules run pytest, and oracle tests use hypothesis.
 _TEST_PACKAGES = ("pytest", "hypothesis")
 
-# The Debian release under the official Python image, chosen by [requires] gcc's major: each
-# release packages one gcc. bookworm stays the default, so a course without C (or with gcc
+# The Debian release under the official Python image, chosen by [requires] gcc's major (or
+# gxx's, the C++ compiler's: one release packages one version of both): each release
+# packages one gcc. bookworm stays the default, so a course without C (or with gcc
 # 12) keeps its recipe and image name. gcc 14 is there because gcc 12's AddressSanitizer
 # hangs on kernels with 32 bits of mmap randomisation (docs/design/execution.md, "C"); trixie
 # packages
@@ -70,8 +71,8 @@ def runner_uid() -> int:
 def dockerfile(requires: Mapping[str, str], uid: int | None = None,
                installed: Callable[[str], str | None] = lambda name: None) -> str:
     """The image's recipe, from a course's [requires]: `python` picks the base image, `java`
-    the JDK, `gcc` Debian's C compiler (C exercises), `hadoop` Apache's tarball, and any other
-    name is a pip package.
+    the JDK, `gcc` Debian's C compiler (C exercises), `gxx` its C++ compiler g++ (C++
+    exercises), `hadoop` Apache's tarball, and any other name is a pip package.
 
     `installed` gives a package's version on this machine, or None. A build passes the real
     one so that the image tests with what the host tests with, as long as it fits [requires].
@@ -118,6 +119,14 @@ def dockerfile(requires: Mapping[str, str], uid: int | None = None,
         steps.append("RUN apt-get update \\\n"
                      " && apt-get install -y --no-install-recommends gcc libc6-dev \\\n"
                      " && rm -rf /var/lib/apt/lists/*")
+    if "gxx" in requires:
+        # A step of its own again, after C's: a C course's recipe, image name and cached
+        # layers stay as they were. Debian's g++ is the release's gcc version (it depends on
+        # that gcc), and brings the C++ standard library's headers; 57 MB over gcc alone
+        # (measured on trixie, 2026-12-06).
+        steps.append("RUN apt-get update \\\n"
+                     " && apt-get install -y --no-install-recommends g++ libc6-dev \\\n"
+                     " && rm -rf /var/lib/apt/lists/*")
     if hadoop := requires.get("hadoop"):
         steps.append(_hadoop_step(hadoop))
         env["HADOOP_HOME"] = "/opt/hadoop"
@@ -153,20 +162,22 @@ def _check_requires(requires: Mapping[str, str]) -> None:
 
 
 def debian_release(requires: Mapping[str, str]) -> str:
-    """The Debian release the image is based on: gcc's major picks it (DEBIAN_BY_GCC), else
-    the default. ContainerError for a gcc no release packages, or for a java the release has
-    no JDK of; refused here, before a build downloads anything."""
-    gcc = requires.get("gcc")
+    """The Debian release the image is based on: gcc's major picks it (DEBIAN_BY_GCC), or
+    gxx's in a course that names only the C++ compiler (requires_problems has refused two
+    different majors), else the default. ContainerError for a gcc no release packages, or
+    for a java the release has no JDK of; refused here, before a build downloads anything."""
+    name = "gcc" if "gcc" in requires else "gxx"
+    gcc = requires.get(name)
     if gcc is None:
         return DEFAULT_DEBIAN
     major = gcc.split(".")[0]
     if major not in DEBIAN_BY_GCC:
         known = ", ".join(f"{g} (Debian {r})" for g, r in DEBIAN_BY_GCC.items())
-        raise ContainerError(f"[requires] gcc = {gcc!r}: the test image can have gcc {known}")
+        raise ContainerError(f"[requires] {name} = {gcc!r}: the test image can have gcc {known}")
     release = DEBIAN_BY_GCC[major]
     java = requires.get("java")
     if release == "trixie" and java is not None and java.split(".")[0] != TRIXIE_JAVA:
-        raise ContainerError(f"[requires] gcc = {gcc!r} with java = {java!r}: gcc {major}'s "
+        raise ContainerError(f"[requires] {name} = {gcc!r} with java = {java!r}: gcc {major}'s "
                              f"Debian ({release}) has only Java {TRIXIE_JAVA}; use java = "
                              f"\"{TRIXIE_JAVA}\", or gcc = \"12\"")
     return release

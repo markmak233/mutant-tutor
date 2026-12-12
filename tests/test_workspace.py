@@ -237,6 +237,25 @@ def test_vs_codes_c_settings_are_written_and_removed_only_when_ours(tmp_path):
     assert (tmp_path / C_EDITOR_FILE).read_text(encoding="utf-8") == own
 
 
+def test_a_cpp_course_gets_the_cpp_standard_and_takes_over_the_file_c_left(tmp_path):
+    """One file serves VS Code's C/C++ extension for both languages; ours under either
+    language's name is ours to rewrite, so a course that changes language is not stuck."""
+    from tutor.workspace import C_EDITOR_FILE, cpp_standard, write_c_editor_config
+
+    assert cpp_standard(["-Wall", "-std=c++17"]) == "c++17"
+    assert cpp_standard(["-std=c++2a", "-std=gnu++1z"]) == "gnu++17"  # the last one wins
+    assert cpp_standard(["-Wall"]) == "${default}"
+
+    assert write_c_editor_config(tmp_path, ["-Wall", "-std=c99"])
+    assert write_c_editor_config(tmp_path, ["-std=c++17", "-Wall"], "cpp")
+    [config] = json.loads((tmp_path / C_EDITOR_FILE).read_text(encoding="utf-8"))[
+        "configurations"]
+    assert config["cppStandard"] == "c++17" and "cStandard" not in config
+    assert config["name"] == "tutor: from [languages.cpp] in workspace.toml"
+    assert write_c_editor_config(tmp_path, None)
+    assert not (tmp_path / C_EDITOR_FILE).exists()
+
+
 @pytest.mark.parametrize(("requires", "tool", "note"), [
     ("", "3.11", None),  # nothing named, and the image takes the same Python: no note
     ("", "3.13", "names no Python"),  # nothing named, but the image would take 3.13

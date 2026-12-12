@@ -6,12 +6,20 @@ own, which only the owner writes (the GUI's Environment page offers it), e.g.
     [languages.c]
     flags = ["-Wall", "-std=c99"]
 
-Supported besides Python: C. A table for any other language, or a [requires] entry naming the
-toolchain of one (javac, rustc, ...), is reported as not supported yet, instead of being taken
-for a pip package and failing later.
+Supported besides Python: C and C++ ([languages.cpp], with the same one key). A table for
+any other language, or a [requires] entry naming the toolchain of one (javac, rustc, ...),
+is reported as not supported yet, instead of being taken for a pip package and failing
+later. The C++ compiler is `gxx` in [requires]: an entry written `g++` is told so, and a
+build tool (cmake) is refused, since the test kit compiles every exercise itself.
 
-suggested_c_flags reads the course's cached lectures for the gcc command lines they show and
-proposes their flags, with the line it took them from; no model is asked.
+A course has one compiled language at most (owner, 2026-12-07): its plan, drafts and
+prompts are one language's (graph/languages.py), so a second table would be passed over
+without a word; `problems` says so instead. compiled_language is that language's record, and
+what holds for any compiled language (tests only in a container) asks it.
+
+suggested_flags reads the course's cached lectures for the compiler command lines they show
+(gcc's for C, g++'s for C++) and proposes their flags, with the line it took them from; no
+model is asked.
 
 student_path tells which file of an exercise folder is the learner's code. It lives here, in
 a module of the standard library only, because the attempts plugin (loaded in every pytest
@@ -26,24 +34,30 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from tutor import compiled
 from tutor.testkit_c import check_flags
 
-SUPPORTED = ("c",)
+SUPPORTED = ("c", "cpp")
+# The keys a compiled language's table may hold: C's and C++'s are the same.
 C_KEYS = frozenset({"flags"})
 # The suffix of each language's code files: student<suffix>, skeleton<suffix>,
 # reference<suffix>, mutants/*<suffix> (validation/exercise.py lays the files out).
-CODE_SUFFIX = {"python": ".py", "c": ".c"}
+CODE_SUFFIX = {"python": ".py", **{key: found.suffix for key, found in compiled.LANGUAGES.items()}}
 # Toolchains of languages not supported yet, by the name a [requires] entry would give them.
 TOOLCHAINS = {
     "javac": "Java", "maven": "Java", "mvn": "Java", "gradle": "Java",
-    "g++": "C++", "clang++": "C++", "cmake": "C++",
     "rustc": "Rust", "cargo": "Rust", "go": "Go", "ghc": "Haskell", "cabal": "Haskell",
     "node": "JavaScript", "nodejs": "JavaScript", "npm": "JavaScript", "tsc": "TypeScript",
     "dotnet": "C#", "rscript": "R", "octave": "MATLAB/Octave", "matlab": "MATLAB",
     "kotlinc": "Kotlin", "scalac": "Scala", "sbt": "Scala", "swift": "Swift",
     "spim": "assembly", "mars": "assembly", "rars": "assembly",
 }
-_SUPPORTED_TEXT = "exercises can be in Python or C"
+_SUPPORTED_TEXT = "exercises can be in Python, C or C++"
+# [requires] names that are C++'s compiler under another spelling: the table's names are
+# read as package names, where "+" has no place, so the compiler is `gxx` (as conda has it).
+_GXX_SPELLINGS = frozenset({"g++", "clang++", "c++"})
+# Build tools no exercise is built with: the test kit runs the compiler itself.
+_BUILD_TOOLS = frozenset({"cmake"})
 
 
 def declared(data: Mapping) -> list[str]:
@@ -52,9 +66,12 @@ def declared(data: Mapping) -> list[str]:
     return list(tables) if isinstance(tables, dict) else []
 
 
-def is_c(data: Mapping) -> bool:
-    """Whether the course declares C ([languages.c])."""
-    return "c" in declared(data)
+def compiled_language(data: Mapping) -> compiled.Compiled | None:
+    """The compiled language the course declares, as tutor.compiled records it; None for a
+    Python course. The first supported one, should the file declare two (`problems` reports
+    that): what asks this (may tests run on this machine?) must answer for a file that is
+    wrong, too."""
+    return next((compiled.get(key) for key in declared(data) if key in SUPPORTED), None)
 
 
 @dataclass(frozen=True)
@@ -75,7 +92,10 @@ PYTHON = Language("python", "Python", "python", "",
 # validated. Not 12 (bookworm's): its AddressSanitizer hangs on kernels with 32 bits of mmap
 # randomisation, as Docker Desktop's WSL 2 VM has (docs/design/execution.md, "C").
 C = Language("c", "C", "gcc", "14", "the exercises are written in C, compiled by gcc")
-LANGUAGES = {language.key: language for language in (PYTHON, C)}
+# g++ 14 for the same reason: Debian's g++ is its gcc's version, and so is its sanitizer.
+CPP = Language("cpp", "C++", "gxx", "14",
+               "the exercises are written in C++, compiled by g++")
+LANGUAGES = {language.key: language for language in (PYTHON, C, CPP)}
 
 
 def course_languages(data: Mapping) -> list[Language]:
@@ -124,12 +144,24 @@ def problems(data: Mapping) -> list[str]:
                 check_flags(table["flags"], f"[languages.{name}] flags")
             except ValueError as e:
                 found.append(str(e))
+    # One compiled language a course: generation reads one (graph/languages.py).
+    several = [name for name in tables if name in SUPPORTED]
+    if len(several) > 1:
+        found.append("a course has one compiled language, and this one declares "
+                     + " and ".join(f"[languages.{name}]" for name in several)
+                     + ": keep one")
     return found
 
 
 def toolchain_problem(name: str) -> str | None:
-    """Why a [requires] name is refused, when it is the toolchain of a language not supported
-    yet; None otherwise."""
+    """Why a [requires] name is refused: the toolchain of a language not supported yet, the
+    C++ compiler under a name the table cannot hold, or a build tool; None otherwise."""
+    if name.lower() in _GXX_SPELLINGS:
+        return (f"[requires] {name}: the C++ compiler is written gxx here (a [requires] name "
+                'is read as a package name, which has no "+"), e.g. gxx = "14"')
+    if name.lower() in _BUILD_TOOLS:
+        return (f"[requires] {name} is a build tool, and exercises are not built with one: "
+                "the tests compile each program themselves")
     language = TOOLCHAINS.get(name.lower())
     if language is None:
         return None
@@ -139,7 +171,14 @@ def toolchain_problem(name: str) -> str | None:
 
 # --- the flags the lectures compile with ------------------------------------------------------
 
-_COMMAND = re.compile(r"(?<![\w.-])(?:gcc|cc|clang)(?![\w.+-])([^\n`]*)")
+# A compile line, by language: the compiler's name as a word of its own (not "access", not
+# "gcc-ar"; "clang" is not "clang++", nor "cc" the end of "gcc"), then the rest of the line
+# up to a backquote, where its flags are looked for.
+_COMMANDS = {
+    "c": re.compile(r"(?<![\w.-])(?:gcc|cc|clang)(?![\w.+-])([^\n`]*)"),
+    "cpp": re.compile(r"(?<![\w.+-])(?:g\+\+|c\+\+|clang\+\+)(?![\w.+-])([^\n`]*)"),
+}
+# The flags a course's exercises take from such a line: the standard and the warnings.
 _FLAG = re.compile(r"(?<!\S)(-std=[\w+]+|-W[\w=-]+|-pedantic(?:-errors)?|-ansi)(?!\S)")
 
 
@@ -155,10 +194,12 @@ class FlagSuggestion:
     lines: int
 
 
-def suggested_c_flags(lecture_pages: Iterable[tuple[str, str, str]]) -> FlagSuggestion | None:
+def suggested_flags(lecture_pages: Iterable[tuple[str, str, str]], language: str = "c"
+                    ) -> FlagSuggestion | None:
     """From (lecture, page label, text) of the cached lectures: the set of standard and
-    warning flags the most compile lines share, in their first line's order; None when no
-    line shows any."""
+    warning flags the most compile lines of `language` ("c" or "cpp") share, in their first
+    line's order; None when no line shows any."""
+    command = _COMMANDS[language]
     # By the set of flags, so "-Wall -std=c99" and "-std=c99 -Wall" count together.
     seen: Counter[frozenset[str]] = Counter()
     # Each set's first line: (its flags in the order written, lecture, page, the line).
@@ -166,7 +207,7 @@ def suggested_c_flags(lecture_pages: Iterable[tuple[str, str, str]]) -> FlagSugg
     total = 0
     for lecture, page, text in lecture_pages:
         for line in text.splitlines():
-            match = _COMMAND.search(line)
+            match = command.search(line)
             flags = list(dict.fromkeys(_FLAG.findall(match.group(1)))) if match else []
             if not flags:
                 continue
@@ -182,7 +223,7 @@ def suggested_c_flags(lecture_pages: Iterable[tuple[str, str, str]]) -> FlagSugg
 
 
 def lecture_pages(workspace: Path) -> list[tuple[str, str, str]]:
-    """(lecture, page label, text) of every cached lecture page, for suggested_c_flags."""
+    """(lecture, page label, text) of every cached lecture page, for suggested_flags."""
     from tutor.materials import cache  # here: materials imports far more than this module needs
     from tutor.materials.requires import lecture_files
 

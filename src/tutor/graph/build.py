@@ -54,7 +54,7 @@ from langgraph.types import Send, interrupt
 
 from tutor.container import check_course
 from tutor.exchange import AwaitingAnswer
-from tutor.graph import batch, drafts, nodes, oracle
+from tutor.graph import batch, concept, drafts, nodes, oracle
 from tutor.graph.nodes import Deps
 from tutor.graph.plan_selection import selected_rows
 from tutor.graph.state import BatchState, ItemState
@@ -67,21 +67,26 @@ def build_item(deps: Deps):
     # since LangGraph calls a node with the state alone.
     #   retrieve_context: the lecture pages the item's slides name (the plan named them, so
     #                     nothing is searched); stops the item if one is not fully read
+    #   concept:          with the `concept` setting "apart" in learn mode, a call that is
+    #                     not shown the exercise writes the question's Concept; else nothing
     #   generate:         the model writes question, tests, reference and mutants
     #   oracle:           another model writes an independent specification (oracle.py)
     #   validate:         the deterministic validator runs everything (no model)
     #   repair:           the model fixes the draft, given the validator's report
     #   save / discard:   copy the valid round into the batch, or record why it failed
     graph.add_node("retrieve_context", lambda s: nodes.retrieve_context(s, deps))
+    graph.add_node("concept", lambda s: concept.write_concept(s, deps))
     graph.add_node("generate", lambda s: nodes.generate(s, deps))
     graph.add_node("oracle", lambda s: oracle.write_oracle(s, deps))
     graph.add_node("validate", lambda s: drafts.validate_draft(s, deps))
     graph.add_node("repair", lambda s: nodes.repair(s, deps))
     graph.add_node("save", lambda s: nodes.save(s, deps))
     graph.add_node("discard", lambda s: nodes.discard(s, deps))
-    # The fixed part: every item reads its pages, is generated, then gets its oracle.
+    # The fixed part: every item reads its pages, gets its Concept (when one is written
+    # apart), is generated, then gets its oracle.
     graph.add_edge(START, "retrieve_context")
-    graph.add_edge("retrieve_context", "generate")
+    graph.add_edge("retrieve_context", "concept")
+    graph.add_edge("concept", "generate")
     graph.add_edge("generate", "oracle")
     # After the oracle: validate, unless the oracle could not be written; then that round has
     # failed already, and nodes.route decides between repair and discard as after validation.
@@ -155,6 +160,9 @@ def build_batch(deps: Deps, checkpointer):
             # The model unreachable, a name clash, a reply that breaks the client: this
             # item is reported as an error, the others run on and collect still runs.
             error = f"{type(e).__name__}: {e}"
+            # Tokens a node spent before it raised (ConceptError.spent): it returned no
+            # update, so they are put into the item's state here.
+            final.update(getattr(e, "spent", {}))
             nodes.log_error(final, deps, error)
             return {"results": [batch.item_summary(plan_item, final, error)]}
         # One summary per run: `results` has the operator.add reducer, so parallel items'

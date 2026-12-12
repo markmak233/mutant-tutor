@@ -1,5 +1,6 @@
 """Characterize host pytest recording so the shared writer preserves existing attempts."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -33,14 +34,15 @@ def make_workspace(tmp_path: Path, mode: str | None = "review") -> Path:
     return exercise
 
 
-def run_pytest_in(folder: Path, workspace: Path | str) -> subprocess.CompletedProcess:
+def run_pytest_in(folder: Path, workspace: Path | str, *args: str) -> subprocess.CompletedProcess:
     """Run pytest the way the owner does, from the exercise folder, with the plugin.
     `workspace` is WORKSPACE_DIR; "" is a terminal that sets none (set but empty, so the
     plugin's load of the repo's .env cannot fill in the real course it names)."""
     env = {**os.environ, "WORKSPACE_DIR": str(workspace), "PYTHONDONTWRITEBYTECODE": "1"}
     return subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "tutor.attempts", "-p", "no:cacheprovider"],
-        cwd=folder, env=env, capture_output=True, text=True, timeout=60,
+        [sys.executable, "-m", "pytest", "-q", "-p", "tutor.attempts", "-p", "no:cacheprovider",
+         *args],
+        cwd=folder, env=env, capture_output=True, encoding="utf-8", timeout=60,
     )
 
 
@@ -69,6 +71,7 @@ def test_a_run_in_an_exercise_folder_is_recorded(tmp_path):
     assert line["mode"] == "review"
     assert (line["result"], line["passed"], line["failed"], line["errors"]) == ("failed", 1, 1, 0)
     assert line["first_error"].startswith("test_wrong: AssertionError: adds wrong")
+    assert line["tests"] == {"test_ok": "passed", "test_wrong": "failed"}
 
 
 def test_the_first_error_is_stored_without_terminal_colours():
@@ -97,6 +100,8 @@ def test_a_failing_run_keeps_its_student_py_once_and_a_passing_run_none(tmp_path
     assert kept.read_text(encoding="utf-8") == "def add(a, b):\n    return a * b\n"
     assert len(list(kept.parent.iterdir())) == 1
     assert "code" not in passing
+    # Passing and failing runs alike record the tested file's 12-hex SHA-256 fingerprint.
+    assert first["code_hash"] == passing["code_hash"] == Path(first["code"]).stem
 
 
 def test_a_c_exercise_keeps_its_failing_student_c_as_c(tmp_path):
@@ -110,6 +115,109 @@ def test_a_c_exercise_keeps_its_failing_student_c_as_c(tmp_path):
     assert line["code"].endswith(".c")
     kept = tmp_path / "ws" / "attempts" / line["code"]
     assert kept.read_text(encoding="utf-8") == "int add(int a, int b) { return a * b; }\n"
+
+
+@pytest.mark.parametrize("expected", [3, 4], ids=["pass", "fail"])
+def test_edit_during_host_run_keeps_pre_collection_source(tmp_path, expected):
+    exercise = make_workspace(tmp_path)
+    student = exercise / "student.py"
+    source = b"TOTAL = 3\n"
+    student.write_bytes(source)
+    (exercise / "test_student.py").write_text(
+        "from pathlib import Path\nimport student\n"
+        "def test_total():\n"
+        '    Path(student.__file__).write_text("TOTAL = 9\\n", encoding="utf-8")\n'
+        f"    assert student.TOTAL == {expected}\n", encoding="utf-8")
+    workspace = tmp_path / "ws"
+    result = run_pytest_in(exercise, workspace)
+    assert student.read_text(encoding="utf-8") == "TOTAL = 9\n"
+    [line] = attempts(workspace)
+    assert line["code_hash"] == hashlib.sha256(source).hexdigest()[:12]
+    if expected == 3:
+        assert result.returncode == 0 and "code" not in line
+    else:
+        assert result.returncode == 1
+        assert (workspace / "attempts" / line["code"]).read_bytes() == source
+
+
+def test_host_hand_calculation_reports_safe_case_names(tmp_path):
+    exercise = make_workspace(tmp_path)
+    (exercise.parent.parent / "pytest.ini").write_text(
+        "[pytest]\naddopts = --tb=no -rN -v\n", encoding="utf-8")
+    (exercise / "test_student.py").write_text(
+        "import pytest\n"
+        '@pytest.mark.parametrize("expected", [98765.25, 12345.75])\n'
+        "def test_TOTAL(expected):\n    assert expected == 0\n", encoding="utf-8")
+    workspace = tmp_path / "ws"
+    result = run_pytest_in(exercise, workspace, "-v", "-k", "12345")
+    assert result.returncode == 1
+    assert "test_TOTAL[case-2] FAILED" in result.stdout
+    assert "98765" not in result.stdout and "12345.75" not in result.stdout
+    [line] = attempts(workspace)
+    assert line["tests"] == {"test_TOTAL[case-2]": "failed"}
+    assert line["partial"] is True
+
+
+@pytest.mark.parametrize("args", [("-k", "test_ok"), ("test_student.py::test_ok",)])
+def test_passing_selected_host_tests_leave_exercise_incomplete(tmp_path, args):
+    exercise = make_workspace(tmp_path)
+    workspace = tmp_path / "ws"
+    result = run_pytest_in(exercise, workspace, *args)
+    assert result.returncode == 0
+    [line] = attempts(workspace)
+    assert line["result"] == "incomplete" and line["partial"] is True
+    assert line["tests"] == {"test_ok": "passed"}
+
+
+def test_mixed_host_run_hides_only_hand_calculation_details(tmp_path):
+    exercise = make_workspace(tmp_path)
+    workspace = tmp_path / "ws"
+    (exercise.parent.parent / "pytest.ini").write_text(
+        "[pytest]\naddopts = --tb=no -rN -v\n", encoding="utf-8")
+    (exercise / "test_student.py").write_text(
+        "import warnings\nwarnings.warn('hidden collection number 836.25')\n"
+        "def test_TOTAL():\n"
+        "    warnings.warn('hidden warning number 837.25')\n"
+        "    print('hidden capture number 838.25')\n"
+        "    assert 0 == 839.25\n", encoding="utf-8")
+    ordinary = workspace / "batches" / "code" / "exercises" / "q2"
+    ordinary.mkdir(parents=True)
+    (ordinary / "test_code.py").write_text(
+        "import warnings\ndef test_unfinished():\n"
+        "    warnings.warn('ordinary warning')\n    assert False, 'ordinary detail'\n",
+        encoding="utf-8")
+
+    # From the course root no batch ini applies. The check must still redact only the
+    # hand-calculation exercise's warning, capture and assertion details.
+    mixed = run_pytest_in(workspace, workspace)
+    assert mixed.returncode == 1
+    assert "test_TOTAL" in mixed.stdout
+    assert "Hand-calculation failure details hidden" in mixed.stdout
+    assert all(value not in mixed.stdout for value in ("836.25", "837.25", "838.25", "839.25"))
+    assert "ordinary detail" in mixed.stdout and "ordinary warning" in mixed.stdout
+    hidden = next(line for line in attempts(workspace) if line["exercise"] == exercise.name)
+    assert "839.25" in hidden["first_error"]  # private diagnostics retain the first error
+
+    # With the batch ini active, the warnings summary must still omit calculation details.
+    inside = run_pytest_in(exercise, workspace)
+    assert inside.returncode == 1
+    assert "836.25" not in inside.stdout and "837.25" not in inside.stdout
+
+
+def test_host_hand_calculation_collection_error_hides_the_answer(tmp_path):
+    exercise = make_workspace(tmp_path)
+    workspace = tmp_path / "ws"
+    (exercise.parent.parent / "pytest.ini").write_text(
+        "[pytest]\naddopts = --tb=no -rN -v\n", encoding="utf-8")
+    (exercise / "test_student.py").write_text(
+        "print('hidden collection output 836.25')\n"
+        "raise ValueError('hidden collection error 837.25')\n", encoding="utf-8")
+    result = run_pytest_in(workspace, workspace)
+    assert result.returncode == 2
+    assert "Hand-calculation failure details hidden" in result.stdout
+    assert "836.25" not in result.stdout and "837.25" not in result.stdout
+    [line] = attempts(workspace)
+    assert line["result"] == "error" and "837.25" in line["first_error"]
 
 
 @pytest.mark.skipif(host_problem() is not None, reason=str(host_problem()))

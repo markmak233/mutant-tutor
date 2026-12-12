@@ -11,7 +11,7 @@ from __future__ import annotations
 from flask import abort, current_app, redirect, url_for
 
 from tutor.eval import report
-from tutor.gui import courses, environment, generation, launch, lectures, tasks
+from tutor.gui import after_checks, courses, environment, generation, launch, lectures, tasks
 from tutor.gui.i18n import N_
 from tutor.gui.i18n import gettext_ as _
 
@@ -30,6 +30,7 @@ NOTICES = {
     "no-file-manager": ("bad", N_("No file manager command (xdg-open) was found.")),
     "failed": ("bad", N_("It could not be started.")),
     "tests-passed": ("ok", N_("Your tests passed in the course image; the attempt is recorded.")),
+    "hint-ready": ("ok", N_("The hint on your code is below.")),
     "found-allowed": ("ok", N_("Added to [safety]: the exercises may use what you ticked.")),
     "tests-host-course": ("bad", N_("This course runs its tests on the host: run pytest in the "
                                  "exercise folder from the course's terminal.")),
@@ -43,6 +44,11 @@ NOTICES = {
     # The exercise page's rating form (gui/ratings.py).
     "rating-saved": ("ok", N_("Rating saved in ratings.jsonl (the file before is "
                            "ratings.jsonl.bak).")),
+    # The exercise page's hand-calculation answers form (gui/hand_answers.py).
+    "answers-saved": ("ok", N_("Answers saved in student.py.")),
+    "answers-saved-host": ("ok", N_("Answers saved in student.py. This course runs its tests on "
+                                 "the host: run pytest in the exercise folder from the course's "
+                                 "terminal.")),
     "rating-incomplete": ("bad", N_("Nothing was saved: answer yes or no on all four points.")),
     "rating-not-passed": ("bad", N_("Nothing was saved: an exercise is rated once its tests "
                                  "have passed in a logged run.")),
@@ -116,6 +122,28 @@ NOTICES = {
                              ".vscode/c_cpp_properties.json (the file before is "
                              "workspace.toml.bak). Check C's settings below; its tests need the "
                              "container and a test image with gcc: steps 3 and 4.")),
+    # The same four for C++ (routes/environment._language_notice), with its own names.
+    "language-saved-cpp": ("ok", N_("Saved in workspace.toml (the file before is "
+                                 "workspace.toml.bak), and VS Code's C++ settings in "
+                                 ".vscode/c_cpp_properties.json. A C++ course's tests need "
+                                 "the container and a test image with g++: steps 3 and 4 "
+                                 "below.")),
+    "language-saved-own-editor-cpp": ("ok", N_("Saved in workspace.toml (the file before is "
+                                            "workspace.toml.bak). "
+                                            ".vscode/c_cpp_properties.json is this course's "
+                                            "own, so it was left as it is: set its "
+                                            "cppStandard to match the flags. A C++ course's "
+                                            "tests need the container and a test image with "
+                                            "g++: steps 3 and 4 below.")),
+    "language-removed-cpp": ("ok", N_("C++ is no longer one of this course's languages, and "
+                                   "gxx is no longer in [requires] (the file before is "
+                                   "workspace.toml.bak).")),
+    "language-added-cpp": ("ok", N_("C++ added: [languages.cpp] with the compiler flags "
+                                 "below, gxx in [requires], and VS Code's C++ settings in "
+                                 ".vscode/c_cpp_properties.json (the file before is "
+                                 "workspace.toml.bak). Check C++'s settings below; its tests "
+                                 "need the container and a test image with g++: steps 3 "
+                                 "and 4.")),
 }
 # What a task that succeeded reports when it goes back to its page (app.return_to).
 NOTICES.update({
@@ -126,6 +154,15 @@ NOTICES.update({
                                      "its Models page.")),
     "lectures-read": ("ok", N_("Finished: the table shows what the cache holds now.")),
     "validated": ("ok", N_("Validation finished: every exercise passed it.")),
+    "judged": ("ok", N_("The judge has finished. The Quality column shows its verdict for each "
+                        "exercise you have rated; the task's log has its reasons.")),
+    "heldout-written": ("ok", N_("Held-out solutions are written. Run the held-out check to "
+                                 "try them against the tests.")),
+    "heldout-checked": ("ok", N_("The held-out check flagged nothing.")),
+    "no-judge-model": ("bad", N_("Nothing was started: this course names no judge model. Choose "
+                                 "one on its Models page.")),
+    "no-heldout-model": ("bad", N_("Nothing was started: this course names no held-out model. "
+                                   "Choose one on its Models page.")),
     "models-checked": ("ok", N_("Every model answered the check.")),
     "installed": ("ok", N_("Installed into .venv: step 2's check below is fresh.")),
     "image-built": ("ok", N_("The test image is built and checked: step 4 below.")),
@@ -144,9 +181,11 @@ NOTICES.update({
 ENVIRONMENT_NOTICES = {"install": "installed", "build": "image-built",
                        "requires-draft": "draft-ready", "image-record": "image-recorded"}
 RECENT_TASKS = 5
-C_NEEDS_CONTAINER = ("A C course's exercises are validated only in a container, so a batch "
-                     "starts once the course runs its tests in one: choose it on the "
-                     "Environment page (step 3) and build the test image (step 4).")
+# Why no batch starts for a course in a compiled language whose tests would run on this
+# machine; %(language)s is the language's name ("C"), filled in where it is shown.
+NEEDS_CONTAINER = N_("A %(language)s course's exercises are validated only in a container, "
+                     "so a batch starts once the course runs its tests in one: choose it on "
+                     "the Environment page (step 3) and build the test image (step 4).")
 UPLOAD_LIMIT_BYTES = 500 * 1024 * 1024  # one upload request, all its files together
 
 
@@ -217,10 +256,18 @@ def waiting_for(course: courses.Course, task: tasks.Task) -> str:
                 % {"model": environment.setup_model(course) or "?"})
     if kind == "vision":
         return _("the vision model, %(model)s") % {"model": lectures.vision_model(course) or "?"}
+    if kind == after_checks.JUDGE:
+        return (_("the judge model, %(model)s")
+                % {"model": after_checks.role_model(course, "judge") or "?"})
+    if kind == after_checks.WRITE:
+        return (_("the held-out model, %(model)s")
+                % {"model": after_checks.role_model(course, "heldout") or "?"})
     return _({"check": N_("the models being checked"),
               "timing": N_("the model being measured, about sixteen calls"),
               "install": N_("pip, which may be downloading"),
               "create": N_("pip, which may be downloading"),
               "build": N_("docker build, which may be downloading"),
               "validate": N_("the exercises' test runs"),
+              after_checks.CHECK: N_("the exercises' test runs"),
+              "hint": N_("your tests, run in a temporary copy"),
               "read": N_("the lectures being read")}.get(kind, N_("the command")))

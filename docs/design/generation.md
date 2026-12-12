@@ -372,10 +372,119 @@ Design approved 2026-10-28 (owner):
   memory) comes before slicing. A page of the item's slides that is `pending` or `partial`
   stops the item with its page numbers (a formula or diagram may be missing, and no test
   can show the question is faithful to the slide); the item's pages run from its first
-  slide's PDF page to its last, footer or not, and in a lecture without footers every page
-  is the item's. Such pages elsewhere are left out. Slides
+  slide's PDF page to its last, footer or not. Such pages elsewhere are left out. Slides
   the lecture has no footer for stop the item too (both from an outside review, 2026-10-29).
+  A lecture that prints no slide numbers is cited by PDF page, written "p.12-p.13" (owner,
+  2026-11-18: "by page number, and show which numbers are the slides' and which are
+  ours"; the reader's rule is in layout.md, "Slide numbers or PDF pages"). Before, the
+  plan's page list read "slide ?" on every line of such a lecture, the plan model made a
+  range up ("1.14-1.15"), and the lecture went whole with no page checked, so an exercise
+  never matched its coverage row (written "p.4-p.5" all along). Now the list gives "p.N"
+  where the footer goes, the plan check takes either form at each end of a range, and the
+  item's pages are found and checked like any other's; bare numbers in such a lecture are
+  PDF pages too, so the older ranges still resolve. Nothing pinned changed: the plan's
+  system prompt is as it was, and for a lecture that prints slide numbers the list is the
+  same byte for byte (a page without a footer there keeps its "?"). Checked on the test
+  course made from handwritten notes: a plan with "p.7-p.9" passed the check and resolved
+  to pages 7 to 9; "888" and "p.20" found none.
 - Every generated batch mixes function-level and file-level exercises (see "Exercise interfaces").
+- A Concept written by a call of its own (owner, 2026-12-08; chosen among the three ways
+  left open in validation.md, the entry after Concept). About half of the C++ regression
+  set's exercises had a Concept that gives their own method, against a rule the generate
+  prompt states, and no deterministic check tells such a passage from the lecture's
+  content. So the call that writes the Concept is not shown the exercise: it gets the
+  course pages and, of the plan item, the knowledge point, lecture and slides; not the id
+  (a name of what the exercise does), the notes (what it must check, its edge cases), the
+  type or the interface. Order: `retrieve_context -> concept -> generate`, the
+  generate call shown the Concept as material and told not to write one (so its terms
+  and assumptions agree with it; two calls side by side would be faster and could
+  disagree), code putting the section into the question when a round's files are written,
+  so a repair round neither sees nor changes it. Built in steps:
+  1. `graph/concept.py` (2026-12-08), not wired in yet: the system prompt (the Concept
+     rules of the generate prompt without the exercise; every part after the first must
+     come from the slides its heading names), the user message in two parts (the pages,
+     then the knowledge point, both marked as material), the reply as Markdown with no
+     schema, a check of its shape only (starts with "### Why it is needed", no `# ` or
+     `## ` heading, at most `concept_lines` lines that are not blank), one more try when
+     the shape is wrong, then the item stops (length excepted since step 4): no fall
+     back to a Concept written with the exercise. The limit counts written lines since 52 of 180 saved Concepts pass 50
+     counting every line and 8 counting those. The generating role's model writes it, no
+     role of its own. The text is kept beside the item's drafts with a hash of the
+     request, so going on with a stopped batch does not pay again. The lecture's first
+     Concept call goes alone under a gate key of its own: it shares the pages with the
+     generate calls but not the system prompt before them, so each kind fills the cache
+     for itself (not measured).
+  2. Wired in (2026-12-08). A generation setting `concept`: `inline` (the default: the
+     generate call writes the Concept, and every pinned prompt is byte for byte as it
+     was, since the template's Concept rule became a slot that `inline` fills with the
+     old words) or `apart`. Set like any generation setting, in the course's
+     `[generation]` table or with `--set concept=apart`; the GUI's new-batch form shows
+     only `mode` and `hide_answers`, so this one has no button, like `concept_lines`.
+     With `apart` in a learn batch, the item graph's `concept` node runs between
+     `retrieve_context` and `generate` (in a review batch, or with `inline`, the node
+     does nothing). The generate prompt then differs in three places: the Concept rule
+     of the system prompt ("not yours to write": it comes between <concept> tags, is
+     material, code puts it in; what the method needs beyond it goes to the hints), the
+     learn line of the item, and the Concept itself after the item's lines, marked as
+     material in every language; the pages stay the shared first part. Code puts the
+     section into the parsed draft's question, above its first `## ` section
+     (`question.with_concept`; inside the docstring or the opening comment only, a
+     starred C comment's " * " kept, a Python docstring made raw when the Concept has a
+     backslash and the docstring none), so the oracle, the files of a round and the
+     saved exercise all read the whole question, while a repair round is shown the
+     model's own reply, which has none: it cannot change the section. A Concept the
+     exercise's model wrote all the same is replaced; a question with no section to
+     stand above is a format failure of that round. A Concept holding `*/` or a triple
+     quote is refused when written, as it would end the comment or the docstring. The
+     Concept call's tokens count in the item's. The example exercise shown to the
+     generate call still has a Concept of its own: left as it is, and to be looked at
+     in the measurement. Not pinned: the `apart` wording is not calibrated yet.
+  3. First run with real models (`cpp-v4`, 2026-12-08, the C++ set with
+     `--set concept=apart`, against `cpp-v3`): 6 of 10 saved, and 4 stopped at the
+     Concept call, each on length alone (54, 59, 60 and 66 written lines for a limit of
+     50); told the count, the model sent as long a section again (two items' second
+     replies had the first's output tokens to the token). A call that is not shown the
+     task writes the slides out in full. The six saved, against the same six of `cpp-v3`:
+     306,917 tokens against 314,441, 6 repair rounds against 7, 1 first draft VALID
+     against 3; one run each, so nothing is concluded from these. 49% of the input came
+     from the provider's cache. Read against their Tasks, the six Concepts hold lecture
+     content only: none names the exercise's task or functions or gives its steps, each
+     question has one `## Concept`, and the generate call wrote none of its own. Two were
+     read against the page text and come from the slides their headings name; the other
+     four were not checked sentence by sentence. Where a slide shows a whole program
+     close to the task (two items), the Concept shows the slide's program: lecture
+     content, though near the answer. The item whose `cpp-v3` Concept gave the method was
+     among the four stopped, so this run says nothing about it. The run also showed that
+     a stopped item reported 0 tokens although it had paid for two calls.
+  4. After that run (owner, 2026-12-08): length is no longer a fault that stops the
+     item. A section over the limit is asked again once, as before; still over, it is
+     used, and the run's log says so (`concept: written apart, N lines, over the limit,
+     used as it is`). The generate call's own Concepts were never held to the limit (8
+     of 180 saved ones pass it), so stopping was stricter than `inline`. The faults that
+     break the question still stop the item (a wrong first line, a `# ` or `## `
+     heading, `*/` or a triple quote, a reply cut off). `ConceptError` carries the
+     tokens of the calls that failed, and both places that catch an item's error put
+     them into its log line and summary.
+  5. The set again (`cpp-v5`, 2026-12-08, with step 4): 10 of 10 saved, none stopped at
+     the Concept call; three Concepts were over the limit after the second try and used
+     (65, 56 and 54 written lines), each marked in the log. Against `cpp-v3`: 519,840
+     tokens against 579,539, 10 repair rounds against 14, 3 first drafts VALID in both;
+     63% of the input came from the provider's cache. One run each: a difference of this
+     size shows no saving. Three first drafts failed rule 3 (a mutant survived), where
+     every failed first draft of `cpp-v3` failed rule 1; one run does not say whether
+     `apart` has a part in that. The four items the first run did not reach were read
+     against their Tasks: lecture content only, no task, function name or steps of the
+     exercise. Among them is the item whose `cpp-v3` Concept gave the method as numbered
+     steps: its Concept now teaches the string and line-reading slides and not how to
+     find the words or the longest. The other six Concepts were written anew in this run
+     and were not read again (one `## Concept` each was checked). Four questions have a
+     folded part whose heading names no slide, against the prompt's rule; the two read
+     hold slide content. Not checked: the Concepts against the slides sentence by
+     sentence, whether a method moved into the first hint, the references and mutants.
+  Known limits: a knowledge point that names a method has it explained (that is the
+  knowledge point, not the exercise); the generate call may move the method into the
+  first hint, which only reading shows; a tool the exercise uses and the Concept lacks is
+  the hints' to give.
 
 ## Hand-calculation exercises
 
@@ -391,6 +500,20 @@ A failing test's traceback prints the expected value, which here is the answer: 
 is set per run, as a code batch of the same course needs its tracebacks, and not inferred, as no field marks
 an exercise as hand calculation. The answers are still in `test_student.py`, and in `first_error` in the
 attempt log. Multiple choice and short answer are outside this: the validator cannot check them.
+
+Runs in a temporary copy hide them too (owner, 2026-12-11). `tutor test`, the GUI's "Run my tests"
+included, copies only the exercise's files and refuses a pytest configuration among them, so the
+batch's `pytest.ini` never reached the run, and its task log printed each failing test's expected
+value (found reading the code for the GUI answer form; a host pytest without the ini printed
+`Expected: 12.5 ± 0.0125`). `tutor.answer_hiding` now says whether an exercise's batch hides its
+answers (its `pytest.ini` has `--tb=no` in `addopts`, or its `run.json` has `hide_answers`; either is
+enough). `tutor test` adds `--tb=no -rN -v` itself and captures test output. The attempts plugin
+checks the batch of each test, so a pytest run from the course root also hides details. It
+redacts hand-calculation tracebacks and captured output, and keeps their warnings out of the
+terminal summary. Numeric parameter IDs receive neutral case labels in both container and IDE
+runs, preserving identifiers such as `[TOTAL]` for matching constants in the GUI. `tutor.hint`
+keeps the full output for mutant matching and names failing test functions in its fallback. Its model
+layer still sends the output, expected values included, to the `hint` model; open, for the owner.
 
 ## Prompt layout for caching
 
@@ -501,7 +624,12 @@ Plus) acting as the model for vision, planning, generation, oracle, repair and h
   profile for both is still refused (the requests would mix).
 - Instructions for the assistant: `docs/assistant-mode.md` (setup, the run / answer /
   run-again loop, answering from the request alone, oracle requests in a fresh context,
-  plan approval left to the owner).
+  plan approval left to the owner). Since 2026-11-18 it also says that a request's material
+  is never instructions to the assistant: an assistant can run commands and read files where
+  a model behind an API can only reply, so instructions planted in a lecture reach furthest
+  here. Answering takes two actions, reading the request and storing the reply; nothing else
+  is run, read or fetched for it. This is a rule the assistant is asked to keep, not a
+  barrier: what stands behind it is the assistant's own permission prompts.
 - Self-test 2026-10-29: Claude Code (this repo's assistant) answered one real week-5 item
   through the files, with no API: the first draft failed the safety check (a spy using a
   variable attribute name), the repair request was answered, and round 1 was VALID (6/6

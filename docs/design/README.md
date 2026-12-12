@@ -95,6 +95,18 @@ container for isolation is fine; deploying the tool as a service is not.
   variables already exported in the shell win. Run commands from the repo root.
 - Public demo corpus for RAG: Apache Spark documentation (Apache 2.0). Same code, different data source.
 - Exercises generated from lectures are private by default; only hand-written synthetic examples go in `examples/`.
+  `examples/lectures/` holds synthetic lectures (owner, 2026-11-18): short workshops
+  (plain Python, five weeks; C, three weeks; C++, three weeks, 2026-12-06) written for the repository by a model and read
+  by the owner, no course's material, under the repository's licence, so that screenshots
+  and a public walk-through have a course to show. A test runs every piece of code in them
+  against the output they show (C and C++ on this machine's compiler, with the sanitizers).
+  Exercises generated from them stay in the workspace all the same; a screenshot of one
+  may be published. Screenshots live in `docs/images/` and are taken only on these demo
+  courses, in a courses folder of their own (`tutor gui --root`), so that no page lists a
+  real course and no path names the user (owner, 2026-11-18).
+  `examples/regression/` holds plan items over those lectures (owner, 2026-12-06): a fixed
+  set generated again when a language's prompts change. Plan items, not exercises: what a
+  run generates from them stays in the workspace.
 - Safety net: pre-commit + gitleaks, `.claude/settings.json` deny rules, project-only API key with usage limit.
   Remember `.gitignore` does not remove files already in git history.
 - gitleaks runs as a pre-commit `local` / `system` hook on staged changes, using the brew-installed
@@ -126,7 +138,10 @@ gaps. Each was decided by the owner; change one only with the owner.
   edits would mean re-validating and re-reading material already solved. Decided 2026-10-25.
   (Exception: an exercise that teaches something wrong, as the stripes test did, is fixed.
   Exception, owner 2026-10-29: rule `main` was added to the unsolved week 3-5 batches and
-  the examples; the solved week 1-2 batch keeps `standalone` unset.)
+  the examples; the solved week 1-2 batch keeps `standalone` unset.
+  Exception, owner 2026-12-07: rule `ex` applies to every exercise validated again; an
+  older one whose Example is not what its reference prints becomes INVALID, since its
+  question shows the learner a wrong output: the first exception's case.)
 - No LLM judges whether an exercise is valid; only the deterministic validator does (see
   "Exercise validation"). LLM feedback on the learner's answers (hints, rubric feedback) is
   a different thing and allowed.
@@ -184,6 +199,9 @@ gaps. Each was decided by the owner; change one only with the owner.
   code editor, a different product from a tutor that leaves solving to the IDE. Practice
   batches stay free of exam pressure (a write-everything-before-the-first-test-run rule
   was turned down, 2026-10-24).
+  (Exception, owner 2026-12-11: on a hand-calculation batch's exercise page, a form fills
+  in the top-level numeric constants of `student.py`; not a code editor, and any expression
+  stays read-only for the IDE — see [gui.md](gui.md).)
 - No RAG in exercise generation (owner, 2026-11-03): generation sends the whole lecture. Same 12
   items, a rule fixed first: the whole lecture had 8 VALID at the first try, 7 exercises the judge
   finds fully fine and 5 serious flags; perfect retrieval 7, 5 and 10; hybrid + neighbours 4, 3 and
@@ -238,6 +256,16 @@ gaps. Each was decided by the owner; change one only with the owner.
 - No courses whose work is built and run in a device emulator or an IDE of its own (Android
   Studio and the like; owner, 2026-11-07). Their builds, emulators and UI tests are outside
   what a test run in a container can check, so they are outside this project.
+- No Batch API for generating a batch (owner, 2026-11-18; a backlog item since 2026-10-28,
+  "once a cloud provider is used"). A provider's batch endpoint takes requests that nobody
+  waits for at about half price and answers within hours. Not worth building here: one
+  course's batches cost little to begin with; the prompts are already laid out for the
+  prompt cache (55 to 70% of the input read from it in the 2026-11-17 runs); assistant
+  mode costs nothing; and an exercise is a chain (draft, oracle, validate, repair, validate again),
+  of which only the first drafts and the oracles are independent, so each repair round
+  would wait for a batch of its own and a batch of exercises would take hours instead of
+  minutes. To look at again only for work that is large and that nobody waits for, such as
+  drafting coverage again for every lecture or a judge calibration.
 
 ## Open questions
 

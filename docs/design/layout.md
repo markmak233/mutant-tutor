@@ -95,9 +95,10 @@ smartCodingReview/                       # public repo (the `tutor/` above), cod
 │   ├── execution.py                     # P1 copy to temp dir -> subprocess pytest -> delete
 │   ├── processes.py                     # a run's processes, ended together (process group / Job Object)
 │   ├── container.py                     # the test image: build, run limits, status; image_recipe.py its Dockerfile
-│   ├── validation/                      # P1 the checks; P2 rule 0, P3a the safety check (internals designed before coding); C: csource.py
+│   ├── validation/                      # P1 the checks; P2 rule 0, P3a the safety check (internals designed before coding); C and C++: csource.py
 │   ├── testkit.py                       # P2a run a file-level program, read part-*, compare output
-│   ├── testkit_c.py                     # C exercises' tests: compile once, run, sanitizers
+│   ├── testkit_c.py                     # C and C++ exercises' tests: compile once, run, sanitizers
+│   ├── compiled.py                      # one record per compiled language: suffix, compiler, flags
 │   ├── languages.py                     # a course's languages: [languages.c], not-yet-supported ones, flags in lectures
 │   ├── attempts.py                      # pytest hooks: host records or run-local event export
 │   ├── attempt_records.py               # shared host attempt writer and failing-code snapshots
@@ -114,7 +115,8 @@ smartCodingReview/                       # public repo (the `tutor/` above), cod
 │   ├── gui/                             # P7 the local web GUI: app.py the request checks, routes/ one module per
 │   │                                    #   page area, the other modules what each page reads and writes
 │   ├── retrieval/                       # P4 the page corpus, labels, scores and each route
-│   └── eval/                            # P5 a report from the pipeline's own records, no model calls
+│   └── eval/                            # P5 a report from the pipeline's own records, and two
+│                                        #   generation runs side by side; no model calls
 ├── examples/                            # P1 synthetic only, same shape as a real exercise
 │   ├── station-longest-rise/            # plain Python, no framework: running state per key
 │   ├── station-average-rdd/             # function-level: per-key average in PySpark RDD
@@ -124,7 +126,15 @@ smartCodingReview/                       # public repo (the `tutor/` above), cod
 │   ├── station-monthly-df/              # DataFrame: groupBy/agg, orderBy, one CSV file, parameter
 │   ├── station-condition-share/         # MRJob on Hadoop: order inversion, --jobconf tau
 │   ├── station-above-average-c/         # C, a whole program: standard input -> output and exit status
-│   └── station-drop-low-c/              # C, a function and a given driver.c: an array changed in place
+│   ├── station-drop-low-c/              # C, a function and a given driver.c: an array changed in place
+│   ├── station-rain-summary-cpp/        # C++, a whole program: a vector of structs, sorted output
+│   ├── station-recent-readings-cpp/     # C++, a class's member functions, a given driver.cpp and student.h
+│   ├── lectures/                        # synthetic lectures for demo courses, as HTML:
+│   │   ├── python-workshop/             #   five weeks of plain Python
+│   │   ├── c-workshop/                  #   three weeks of C
+│   │   └── cpp-workshop/                #   three weeks of C++ (what C++ is designed against)
+│   └── regression/                      # fixed plan items over those lectures, generated again
+│                                        #   when a language's prompts change (c-workshop.json, cpp-workshop.json)
 └── tests/
     ├── test_env.py                      # P1, runs envcheck for the current workspace
     └── test_validation.py               # P1, runs the validator on examples/
@@ -270,6 +280,53 @@ instead of the original files.
   and a page with images but no text layer at all (a scan) always needs vision: three
   different full-page scans in one box counted as decoration and left their pages empty
   (outside review, 2026-10-29; the 462 lecture pages were flagged exactly as before).
+- Slide numbers or PDF pages (`materials/pdf.py`, `materials/cache.page_ref`; owner,
+  2026-11-18). A page is cited by the slide number printed on it ("4.15"), else by its PDF
+  page written "p.13": the "p." marks a number as ours, not the lecture's, in coverage
+  rows, plan items, the question's line under its title ("PDF pages 12-13") and the GUI
+  (the Lectures page's "Cited by" column, the plan page). A lecture's footers count only
+  when at least half its pages carry one; below that every label is dropped. Found on
+  handwritten notes: a page's text layer there is noise, a number in it at the foot of
+  the page was read as a footer ("888" on one page of fourteen), and with one footer in
+  the lecture every plan item had to hit it or stop. Measured on 89 lectures of five
+  courses: each has footers on at least 90% of its pages, in order, or on at most one
+  page; in the three courses that print slide numbers (1,713 PDF pages read again) no
+  label changed. Limit: no lecture sat between the two, so the half is a guess for one
+  that prints numbers on some pages only.
+- Words that are drawn, not written (`materials/pdf.py`, owner's question 2026-11-18: "what
+  about handwritten slides?"). Letters stored as filled outlines (the formulas and
+  pseudocode of some slide tools) and handwriting from a tablet are path objects: not in
+  the text layer and not images, so the rule above did not see them and such a page was
+  read as its few typed words, with nothing saying so. Found by reading the owner's files:
+  a handwritten course had 49 of 384 pages marked, and a course in use had none of 425,
+  though every formula in it is an outline (one page read as 56 characters shows two whole
+  algorithms). Measured without a model on five courses' lectures, 4,669 pages, each
+  candidate checked by eye on contact sheets with the text layer washed in green:
+  - curve segments per page, alone or per text character: catches the handwriting, but a
+    page with a little outlined maths among much text has a low ratio and is missed, and a
+    plain count marks diagram pages (29% of one course's pages hold 200 or more);
+  - the count of letter-sized filled shapes: 77 pages of that course marked, all grid
+    cells, dots and label boxes with every word readable;
+  - the count of their KINDS (chosen): a kind is a shape's segment count, curve count and
+    box to half a point, so a letter, a cell or a dot drawn again is the same kind.
+    Outlined letters are an alphabet and pen strokes are all different; a diagram repeats
+    one or two. With letter-sized = at most 24 points and at least 16 kinds: 302 of the
+    335 unmarked handwritten pages newly marked (the rest mostly near-empty title pages),
+    91 of the outlined course, 0 and 0 in the two courses whose curves are diagrams, 0 in
+    typed notes, 5 textbook pages whose figures have outlined labels. At 12 kinds: 303,
+    106, 3, 0, 0, 6.
+  Only filled shapes with a curve count (straight ones are arrow heads and table cells),
+  and sizes are read in the coordinates a shape is written in, which inside a form (a
+  slide on a handout page) are the slide's own. The kinds go into the page's hash only on
+  a page the rule marks, so every other page keeps its cache entry and a newly marked one
+  is read again as pending. Known limits: a page with only a few outlined symbols stays
+  unmarked (a whole page to the vision model for two variable names was not worth it);
+  ink stored as open pen strokes is not counted (none was at hand); the two numbers come
+  from these five courses.
+  What the vision model makes of handwriting was tried on three pages only (the prompt
+  unchanged, written for slides): every sentence, definition and line of pseudocode came
+  back right where the text layer was garbage; a diagram's arrows and a struck-out number
+  were partly wrong.
 - Transcription (`materials/vision.py`): a flagged page is rendered to PNG and sent with its
   text layer; the prompt asks for code, pseudocode and commands verbatim in fenced blocks
   (pseudocode tagged `text`, symbols such as ← ∈ kept), diagrams as structured text, tables

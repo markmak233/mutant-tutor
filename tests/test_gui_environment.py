@@ -512,6 +512,7 @@ def test_a_stated_patch_release_starts_the_box_at_major_minor(root, course):
     assert 'name="version:pyspark" value="3.5"' in text and "the slides say 3.5.1" in text
     assert "chip-listed" in text and "chip-listed-other-version" not in text  # 3.5 fits
     assert environment.prefix("java", "17.0.2") == "17"
+    assert environment.prefix("gxx", "14.2.0") == environment.prefix("gcc", "14.2.0") == "14"
 
 
 def test_nothing_ticked_writes_nothing(root, course):
@@ -761,6 +762,10 @@ def test_a_task_with_fresh_output_says_nothing_of_it(root, course):
 @pytest.mark.parametrize("meta, action", [
     ({"kind": "install"}, "/c/demo-course/environment/install"),
     ({"kind": "validate", "batch": "w9"}, "/c/demo-course/b/w9/validate"),
+    ({"kind": "judge", "batch": "w9"}, "/c/demo-course/b/w9/judge"),
+    ({"kind": "heldout-write", "batch": "w9"}, "/c/demo-course/b/w9/heldout/write"),
+    ({"kind": "heldout-check", "batch": "w9"}, "/c/demo-course/b/w9/heldout/check"),
+    ({"kind": "hint", "batch": "w9", "exercise": "ex"}, "/c/demo-course/b/w9/e/ex/hint"),
     ({"kind": "requires-draft"}, "/c/demo-course/environment/draft"),
     ({"kind": "coverage-draft"}, "/c/demo-course/coverage/draft"),
     ({"kind": "read"}, "/c/demo-course/lectures/read"),
@@ -801,10 +806,43 @@ def test_accepting_gcc_from_the_lectures_adds_c_with_the_version_typed(root, cou
     assert data["languages"] == {"c": {"flags": ["-Wall"]}}
 
 
+def test_accepting_gxx_from_the_lectures_adds_cpp(root, course):
+    """A g++ the model listed as "other" is offered as gxx, the C++ compiler, and accepting
+    it makes the course a C++ course with the version typed, as gcc makes a C one."""
+    entries = [cache.Entry(1, None, "text", "h1", "Build it with g++ 14:\ng++ -Wall x.cpp")]
+    path = course.workspace.root / "cache" / "lectures" / "L1.pdf.md"
+    _write(path, cache.render("L1.pdf", entries))
+    _answer(course, path, {e.number: e for e in entries},
+            [{"kind": "other", "name": "g++", "version": "14", "page": 1,
+              "quote": "g++ -Wall x.cpp"}])
+    client = _browser(root)
+
+    text = client.get("/c/demo-course/environment/", base_url=BASE).get_data(as_text=True)
+    assert 'name="accept" value="gxx"' in text and "C++ compiler (g++)" in text
+    response = post(client, "/c/demo-course/environment/accept",
+                    {"accept": ["gxx"], "version:gxx": "14"})
+
+    assert response.status_code == 303, response.get_data(as_text=True)
+    data = tomllib.loads(_toml(course))
+    assert data["requires"]["gxx"] == "14" and "gcc" not in data["requires"]
+    assert data["languages"] == {"cpp": {"flags": ["-Wall"]}}
+
+
 def test_a_removed_module_row_is_named_as_such():
     """envcheck's probe reports "<package> imports" rows; they are not pip packages."""
     assert environment.kind("pydub imports") == "removed standard-library module"
     assert environment.kind("pydub") == "pip package"
+
+
+def test_gxx_is_shown_as_the_cpp_compiler_and_one_of_another_make_only_differs():
+    """[requires] gxx is g++: named as a compiler, not a pip package, and a g++ of another
+    version or make on this machine (macOS's is clang) is not something missing, as for gcc:
+    validation uses the image's."""
+    assert environment.kind("gxx") == "C++ compiler (g++)"
+    clang = {"name": "gxx", "required": "14", "found": "clang-21.0.0", "ok": False}
+    absent = {"name": "gxx", "required": "14", "found": None, "ok": False}
+    assert environment.differs(clang) and not environment.differs(absent)
+    assert environment.Check("/v/python", [clang, absent]).missing == [absent]
 
 
 # --- what the lectures' code uses beyond the core modules (owner, 2026-11-10) ----------------

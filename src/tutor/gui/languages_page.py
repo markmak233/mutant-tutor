@@ -2,10 +2,13 @@
 "C").
 
 One list, Python first (always: the tests are pytest), each row its [requires] toolchain's
-version; below it each language's own settings (Python's packages and tools; C's flags and
-headers). Adding C writes [languages.c] with its compiler flags (proposed from the gcc lines
-the lectures show) and `gcc` in [requires]; removing it takes both away, with [safety]
-allow_headers. A C course's tests run only in the container, so "host" is refused for it
+version; below it each language's own settings (Python's packages and tools; a compiled
+language's flags and headers). Adding C writes [languages.c] with its compiler flags
+(proposed from the gcc lines the lectures show) and `gcc` in [requires]; removing it takes
+both away, with [safety] allow_headers. C++ is added and removed the same way, as
+[languages.cpp] and `gxx`, from the lectures' g++ lines. A course has one compiled language
+(tutor.languages): the other is not offered while one is there, and adding it is refused.
+Such a course's tests run only in the container, so "host" is refused for it
 (environment.save_runner); on this machine `gcc` may be another compiler (macOS's is clang),
 which the learner's own runs can use, so that row is shown as differing, not as missing.
 
@@ -20,91 +23,136 @@ from dataclasses import dataclass
 
 import tomlkit
 
-from tutor import languages, workspace
+from tutor import compiled, languages, workspace
 from tutor.gui import toml_edit
 from tutor.gui.courses import Course
 from tutor.gui.environment import check_requires, runner, save_requires
 from tutor.gui.i18n import gettext_ as _
 from tutor.gui.toml_edit import put
-from tutor.testkit_c import DEFAULT_FLAGS, check_flags
+from tutor.testkit_c import check_flags
 
 IMAGE_GCC = languages.C.default_version
-HEADER = re.compile(r"^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*\.h$")  # e.g. unistd.h, sys/stat.h
+# A header a course may allow besides the standard library's, by language. C's end in .h
+# (unistd.h, sys/stat.h); C++'s own have no suffix (filesystem), and its courses also use
+# C's and .hpp files. No "..", no leading "/", nothing but name characters: the name goes
+# into the static check's allowlist and into prompts.
+_NAME = r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*"
+HEADERS = {"c": re.compile(rf"^{_NAME}\.h$"), "cpp": re.compile(rf"^{_NAME}(\.h|\.hpp)?$")}
+# What the page shows as wrong input's right shape, by language: flags, then headers.
+_EXAMPLES = {"c": ("-Wall -std=c99", "unistd.h or sys/stat.h"),
+             "cpp": ("-Wall -std=c++17", "filesystem or sys/stat.h")}
+# The compiler in the test image, as the page names it (the record's `compiler` is the
+# command run on this machine: cc, c++).
+IMAGE_COMPILER = {"c": "gcc", "cpp": "g++"}
 
 
 @dataclass(frozen=True)
 class LanguageView:
-    """Step 1's language part. `flags`: what the box starts with (the course's flags, else
-    the lectures', else the default); `problems`: tutor.languages.problems of the file."""
-    c: bool
+    """Step 1's part for the course's compiled language (C when it has none: the part is
+    shown only for a declared one). `flags`: what the box starts with (the course's flags,
+    else the lectures', else the default); `problems`: tutor.languages.problems of the
+    file."""
+    key: str  # "c" or "cpp"
+    title: str
+    compiler: str  # the image's compiler, by name
+    declared: bool
     flags: str
     headers: str
+    default_flags: str  # what exercises are compiled with when the course names none
     suggestion: languages.FlagSuggestion | None
     problems: list[str]
 
+    @property
+    def c(self) -> bool:
+        """Whether the course declares C."""
+        return self.declared and self.key == "c"
 
-def language_view(course: Course) -> LanguageView:
+
+def language_view(course: Course, key: str | None = None) -> LanguageView:
+    """The view of language `key`; by default the course's compiled language, else C."""
     data = _data(course)
-    table = data.get("languages", {}).get("c", {}) if languages.is_c(data) else {}
-    suggestion = languages.suggested_c_flags(languages.lecture_pages(course.workspace.root))
+    if key is None:
+        found = languages.compiled_language(data)
+        key = found.key if found else "c"
+    record = compiled.get(key)
+    is_declared = key in languages.declared(data)
+    table = data.get("languages", {}).get(key, {}) if is_declared else {}
+    suggestion = languages.suggested_flags(languages.lecture_pages(course.workspace.root), key)
     flags = table.get("flags") if isinstance(table, dict) else None
     if not isinstance(flags, list):
-        flags = suggestion.flags if suggestion else list(DEFAULT_FLAGS)
+        flags = suggestion.flags if suggestion else list(record.default_flags)
     headers = data.get("safety", {}).get("allow_headers", [])
-    return LanguageView(languages.is_c(data), " ".join(map(str, flags)),
+    return LanguageView(key, record.title, IMAGE_COMPILER[key], is_declared,
+                        " ".join(map(str, flags)),
                         " ".join(map(str, headers)) if isinstance(headers, list) else "",
-                        suggestion, languages.problems(data))
+                        " ".join(record.default_flags), suggestion, languages.problems(data))
 
 
-def save_language(course: Course, c: bool, flags_text: str, headers_text: str) -> list[str]:
-    """Tick C: [languages.c] flags, [safety] allow_headers, and `gcc` in [requires] when it
-    is not there, then VS Code's .vscode/c_cpp_properties.json with the flags' C standard.
-    Untick: [languages.c], allow_headers, `gcc` (C's row in the language list) and that file
-    go; the rest of [requires] stays."""
+def save_language(course: Course, key: str, on: bool, flags_text: str, headers_text: str
+                  ) -> list[str]:
+    """`on`: [languages.<key>] flags, [safety] allow_headers, and the language's compiler in
+    [requires] (gcc for C, gxx for C++) when it is not there, then VS Code's
+    .vscode/c_cpp_properties.json with the flags' standard. Off: the table, allow_headers,
+    the compiler's row and that file go; the rest of [requires] stays."""
+    if key not in languages.SUPPORTED:
+        return [_("%(key)r is not a language that can be added.") % {"key": key}]
+    language = languages.LANGUAGES[key]
     data = _data(course)
     if not isinstance(data.get("languages", {}), dict):
         return [_("[languages] in workspace.toml is not a table of languages: fix it by hand.")]
+    # One compiled language a course (tutor.languages): the other goes first.
+    other = next((languages.LANGUAGES[k] for k in languages.declared(data)
+                  if k in languages.SUPPORTED and k != key), None)
+    if on and other:
+        return [_("%(other)s is this course's language, and a course has one compiled "
+                  "language: remove %(other)s before adding %(language)s.")
+                % {"other": other.title, "language": language.title}]
     flags = flags_text.split()
     headers = headers_text.replace(",", " ").split()
+    flags_example, headers_example = _EXAMPLES[key]
     problems = []
-    if c:
+    if on:
         try:
             check_flags(flags, "The compiler flags")
         except ValueError:
-            problems.append('The compiler flags must be options separated by spaces, such as '
-                            '"-Wall -std=c99".')
-        problems += [f"{h} is not a header name such as unistd.h or sys/stat.h." for h in headers
-                     if not HEADER.match(h)]
+            problems.append("The compiler flags must be options separated by spaces, such as "
+                            f'"{flags_example}".')
+        problems += [f"{h} is not a header name such as {headers_example}." for h in headers
+                     if not HEADERS[key].match(h)]
     if problems:
         return problems
-    others = {k: v for k, v in data.get("languages", {}).items() if k != "c"}
-    expected_languages = {**others, **({"c": {"flags": flags}} if c else {})}
+    toolchain, version = language.toolchain, language.default_version
+    others = {k: v for k, v in data.get("languages", {}).items() if k != key}
+    expected_languages = {**others, **({key: {"flags": flags}} if on else {})}
     safety = {k: v for k, v in data.get("safety", {}).items() if k != "allow_headers"}
-    expected_safety = {**safety, **({"allow_headers": headers} if c and headers else {})}
-    # From the file as it is now, not as the page loaded it: accepting a gcc candidate writes
-    # [requires] first and then adds C, which must keep the version just written.
+    expected_safety = {**safety, **({"allow_headers": headers} if on and headers else {})}
+    # From the file as it is now, not as the page loaded it: accepting a compiler candidate
+    # writes [requires] first and then adds the language, which must keep that version.
     before = data.get("requires", {}) if isinstance(data.get("requires"), dict) else {}
     requires = dict(before)
-    if c and "gcc" not in requires:
-        requires["gcc"] = IMAGE_GCC
-    elif not c:
-        requires.pop("gcc", None)  # C's version in the language list goes with it
+    if on and toolchain not in requires:
+        requires[toolchain] = version
+    elif not on:
+        requires.pop(toolchain, None)  # its version in the language list goes with it
     expected = {"languages": expected_languages, "safety": expected_safety,
                 "requires": requires}
 
     def change(doc) -> None:
-        if c:
+        # The language's own table: made or updated, or taken out (and [languages] with it
+        # when nothing is left there).
+        if on:
             if "languages" not in doc:
                 doc["languages"] = tomlkit.table(is_super_table=True)
-            table = doc["languages"].get("c")
+            table = doc["languages"].get(key)
             if table is None:
                 table = tomlkit.table()
-                doc["languages"]["c"] = table
+                doc["languages"][key] = table
             put(table, "flags", flags)
-        elif "languages" in doc and "c" in doc["languages"]:
-            del doc["languages"]["c"]
+        elif "languages" in doc and key in doc["languages"]:
+            del doc["languages"][key]
             if not doc["languages"]:
                 del doc["languages"]
+        # The extra headers: written when there are any, else removed.
         if "allow_headers" in expected_safety:
             if "safety" not in doc:
                 doc["safety"] = tomlkit.table()
@@ -113,18 +161,20 @@ def save_language(course: Course, c: bool, flags_text: str, headers_text: str) -
             del doc["safety"]["allow_headers"]
             if not doc["safety"]:
                 del doc["safety"]
+        # The compiler's row, only when this save adds or removes it.
         if requires != before:
             if "requires" not in doc:
                 doc["requires"] = tomlkit.table()
-            if c:
-                put(doc["requires"], "gcc", IMAGE_GCC)
+            if on:
+                put(doc["requires"], toolchain, version)
             else:
-                del doc["requires"]["gcc"]
+                del doc["requires"][toolchain]
 
     problems = toml_edit.edit_tables(course.workspace.root, change, expected)
     if not problems:
-        # VS Code's C settings follow the flags (or go with C), unless the course has its own.
-        workspace.write_c_editor_config(course.workspace.root, flags if c else None)
+        # VS Code's settings follow the flags (or go with the language), unless the course
+        # has a file of its own.
+        workspace.write_c_editor_config(course.workspace.root, flags if on else None, key)
     return problems
 
 
@@ -139,13 +189,14 @@ class LanguageRow:
 
 @dataclass(frozen=True)
 class LanguagesView:
-    """Step 1's language list. `addable`: supported languages not in the course yet;
-    `not_yet`: the names this tool knows but cannot generate for; `hint`: why a language
-    may be the course's (the lectures compile C), shown beside "Add a language"."""
+    """Step 1's language list. `addable`: supported languages the course can still take
+    (no compiled one while it has another); `not_yet`: the names this tool knows but cannot
+    generate for; `hints`: why an addable language may be the course's (the lectures
+    compile it), each with the line that shows it, beside "Add a language"."""
     rows: list[LanguageRow]
     addable: list[languages.Language]
     not_yet: list[str]
-    hint: languages.FlagSuggestion | None
+    hints: list[tuple[languages.Language, languages.FlagSuggestion]]
 
 
 def languages_view(course: Course) -> LanguagesView:
@@ -154,14 +205,19 @@ def languages_view(course: Course) -> LanguagesView:
     requires = course.workspace.requires
     rows = [LanguageRow(lang, requires.get(lang.toolchain, ""), lang is not languages.PYTHON)
             for lang in chosen]
-    addable = [lang for lang in languages.LANGUAGES.values() if lang not in chosen]
-    hint = (languages.suggested_c_flags(languages.lecture_pages(course.workspace.root))
-            if languages.C in addable else None)
-    return LanguagesView(rows, addable, languages.not_supported_yet(), hint)
+    # A course has one compiled language: with one chosen, the others are not offered.
+    has_compiled = languages.compiled_language(data) is not None
+    addable = [lang for lang in languages.LANGUAGES.values() if lang not in chosen
+               and not (has_compiled and lang.key in languages.SUPPORTED)]
+    pages = languages.lecture_pages(course.workspace.root) if addable else []
+    hints = [(lang, found) for lang in addable if lang.key in languages.SUPPORTED
+             and (found := languages.suggested_flags(pages, lang.key))]
+    return LanguagesView(rows, addable, languages.not_supported_yet(), hints)
 
 
 def toolchains(course: Course) -> set[str]:
-    """The [requires] names the language list shows (python, and gcc for a C course), which
+    """The [requires] names the language list shows (python, and gcc for a C course or gxx
+    for a C++ one), which
     the packages-and-tools list leaves out and keeps as they are when it is saved."""
     return {lang.toolchain for lang in languages.course_languages(_data(course))}
 
@@ -198,19 +254,19 @@ def save_language_versions(course: Course, versions: dict[str, str]) -> list[str
 
 
 def add_language(course: Course, key: str) -> list[str]:
-    """Add a supported language: for C, [languages.c] with the lectures' flags (else the
-    default), `gcc` in [requires] and VS Code's C settings; its own settings are then set
-    below the list."""
-    if key != languages.C.key:
+    """Add a supported language: its table with the lectures' flags (else the default), its
+    compiler in [requires] and VS Code's settings; its own settings are then set below the
+    list."""
+    if key not in languages.SUPPORTED:
         return [_("%(key)r is not a language that can be added.") % {"key": key}]
-    view = language_view(course)
-    return save_language(course, True, view.flags, view.headers)
+    view = language_view(course, key)
+    return save_language(course, key, True, view.flags, view.headers)
 
 
 def remove_language(course: Course, key: str) -> list[str]:
-    if key != languages.C.key:
+    if key not in languages.SUPPORTED:
         return [_("%(key)r is not a language that can be removed.") % {"key": key}]
-    return save_language(course, False, "", "")
+    return save_language(course, key, False, "", "")
 
 
 def _data(course: Course) -> dict:

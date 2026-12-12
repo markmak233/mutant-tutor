@@ -4,6 +4,7 @@ TUTOR_TEST_HOST_PARITY=1 additionally checks an equipped host using isolated syn
 baseline courses. No real course, solution, lecture or model is consulted.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -188,3 +189,56 @@ def test_learner_timeout_keeps_partial_progress_and_removes_its_container(course
     left = subprocess.run(["docker", "ps", "-aq", "--filter", f"name=^{names[0]}$"],
                           capture_output=True, encoding="utf-8", timeout=30)
     assert left.returncode == 0 and not left.stdout.strip()
+
+
+def test_hand_calculation_batch_hides_expected_values_in_container(course, capsys):
+    """A hand-calculation batch's pytest.ini never enters the container, yet the run output
+    shows only the test name and result, never the expected number."""
+    root, _ = course
+    batch = root / "batches" / "hidden"
+    exercise = batch / "exercises" / "calc"
+    exercise.mkdir(parents=True, exist_ok=True)
+    (batch / "pytest.ini").write_text("[pytest]\naddopts = --tb=no -rN -v\n", encoding="utf-8")
+    (exercise / "student.py").write_text("TOTAL = None\n", encoding="utf-8")
+    (exercise / "test_student.py").write_text(
+        "import pytest, student\n"
+        '@pytest.mark.parametrize("expected", [98765.25])\n'
+        "def test_TOTAL(expected):\n"
+        "    print(expected)\n"
+        "    assert student.TOTAL == pytest.approx(expected)\n"
+        '@pytest.mark.parametrize("expected", [12345.75], ids=["TOTAL"])\n'
+        "def test_named(expected):\n"
+        "    assert student.TOTAL == pytest.approx(expected)\n",
+        encoding="utf-8")
+    assert main([str(exercise)]) == 1
+    out = capsys.readouterr().out
+    assert "test_TOTAL[case-1] FAILED" in out and "test_named[TOTAL] FAILED" in out
+    assert "98765" not in out and "12345" not in out
+    row = json.loads((root / "attempts" / "attempts.jsonl").read_text(encoding="utf-8")
+                     .splitlines()[-1])
+    assert row["tests"] == {"test_TOTAL[case-1]": "failed", "test_named[TOTAL]": "failed"}
+
+
+def test_staged_digest_and_partial_selection_in_container(course, capsys):
+    """A newer answer cannot slip into a queued run, and a selected pass is incomplete."""
+    root, _ = course
+    exercise = root / "batches" / "b" / "exercises" / "selected"
+    exercise.mkdir(parents=True, exist_ok=True)
+    student = exercise / "student.py"
+    original, edited = b"TOTAL = 7\n", b"TOTAL = 8\n"
+    student.write_bytes(edited)
+    (exercise / "test_student.py").write_text(
+        "from student import TOTAL\n"
+        "def test_positive():\n    assert TOTAL > 0\n"
+        "def test_exact():\n    assert TOTAL == 7\n", encoding="utf-8")
+    log = root / "attempts" / "attempts.jsonl"
+    before = log.read_bytes() if log.exists() else None
+    original_args = [str(exercise), "--source-digest", hashlib.sha256(original).hexdigest()]
+    assert main(original_args) == 2
+    assert "changed after this test run was requested" in capsys.readouterr().err
+    assert (log.read_bytes() if log.exists() else None) == before
+    assert main([str(exercise), "--source-digest", hashlib.sha256(edited).hexdigest(),
+                 "-k", "test_positive"]) == 0
+    current = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
+    assert current["result"] == "incomplete" and current["partial"] is True
+    assert current["tests"] == {"test_positive": "passed"}

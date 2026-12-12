@@ -23,6 +23,21 @@ whole process group is killed on timeout and after every run, because PySpark st
 under pytest that would otherwise be orphaned (a test covers this, and fails if only the parent
 is killed). This is isolation, not a sandbox: the child can still touch other files and the network.
 
+Credentials stay out of a host run's environment (2026-11-18, found in a review of what a
+lecture carrying instructions could reach). The validator and the generation pipeline load
+`.env`, the models' keys included, and until then a host run inherited all of it, while layer
+A lets exercise code read `os.environ`. The child now gets the environment without every
+variable named like a credential (KEY, TOKEN, SECRET, PASSWORD, CREDENTIAL or APIKEY as a
+whole part of the name; `runtime_env.without_credentials`) and without those a profile or a
+provider card of the run's course names in `api_key_env`. A denylist, not the allowlist the
+doctor's probes use: Spark, Hadoop and a C toolchain read variables no fixed list covers
+(JAVA_HOME, HADOOP_HOME, SPARK_*, CC), and a missing one would turn a valid exercise into an
+ERROR. The learner's own pytest is covered the same way: the attempts plugin and the Hadoop
+runner in testkit load `.env` without its credentials (`load_env(credentials=False)`). What
+this does not cover: a key the learner exported in the shell before running pytest, and the
+`.env` file itself, which code on the host can still open by its path. The container, which
+gets nothing of the host's environment or files, remains the boundary.
+
 On Windows (native support decided 2026-10-31, owner: one code base for macOS, Linux and
 Windows, platform branches kept to a few functions) there are no process groups, and
 walking the parent-pid tree (`taskkill /T`) misses a JVM whose parent pytest has already
@@ -112,6 +127,28 @@ themselves, so a cheap layer comes first and a stronger one later.
     `workspace.toml` `[safety] allow_imports`, found by walking up from the exercise. Only
     the owner edits `workspace.toml` and generation never writes it, so generated code
     (whose metadata an LLM writes) cannot widen its own allowlist.
+  - Four more rules (2026-11-18, from a review that tried the check against a lecture
+    carrying instructions; each line below passed until then, measured with
+    `find_hazards`). Of `tutor`, only the test kit (`tutor.testkit`, `tutor.testkit_c`) and
+    the names it defines itself, read from its source with `ast`: the whole package was on
+    the allowlist, so `from tutor.execution import subprocess` handed over any module one
+    of its files imports, and `from tutor import config, llm` the way to the keys. Of
+    `pytest`, only `approx`, `fixture`, `raises`, `mark`, `param`, `fail`, `skip` and
+    `warns`: `pytest.importorskip("subprocess")` imports any module without an import
+    statement. No attribute on any object, and no name imported from another module, called
+    `os`, `_os`, `sys`, `_sys`, `subprocess`, `importlib`, `builtins`, `modules`, `system`,
+    `popen`, `Popen` or `import_module`: the standard library's modules import `os`
+    themselves, so `pathlib.os.system(...)`, `os.path.os`, `from tempfile import _os` and
+    `from pathlib import os` needed no forbidden import. No py4j handle (`_jvm`, `_jsc`,
+    `_gateway`, `_jsparkSession`, `_jdf`, `_jrdd`, `_jconf`): `sc._jvm` reaches every Java
+    class, `Runtime.exec` included. The first two are allowlists, as what exercises use of
+    both is small; the last two name what is known to be dangerous, since an exercise's own
+    attribute names are without limit. Counted before the change: of 3769 `.py` files in two
+    courses' batches and the examples, none uses anything these rules refuse (the kit
+    modules and `approx`, `fixture`, `raises`, `mark` are all they use). The generation
+    prompt does not state them; a draft that breaks one is INVALID and goes to repair.
+    Still open, and not closable by reading code: a path built when the code runs
+    (`Path(os.environ["HOME"]) / ".ssh"`), and any name the lists do not hold.
   - It is the only layer that also covers the learner's own `pytest test_student.py`,
     which runs generated tests outside the validator. Python is too dynamic for a static
     check to prove code safe: it is a filter that stops the obvious, not a sandbox.
@@ -195,7 +232,8 @@ themselves, so a cheap layer comes first and a stronger one later.
   - Image: `python -m tutor.container build`, one per course, generated from `[requires]`:
     `python` picks the base image, `java` the JDK, `gcc` Debian's gcc and libc6-dev (in a
     step of its own, so the recipes and image names of courses without C stay as they were;
-    the check after a build compares its version with the prefix), `hadoop` the Apache tarball
+    the check after a build compares its version with the prefix), `gxx` Debian's g++ (a
+    step after it, for C++), `hadoop` the Apache tarball
     with its SHA-512
     fixed in code (`downloads.apache.org`, about 3.3 MB/s, then the slower archive), and any other
     name a pip package, at the host's exact version if it matches, else the prefix. `pytest`
@@ -221,6 +259,10 @@ themselves, so a cheap layer comes first and a stronger one later.
     when a course needs them. A container has no Mac GPU, so
     torch exercises run on the CPU. The Docker VM takes memory next to a local LLM. Windows and
     native Linux are not tested, and Windows stays on the host until they are. Podman is not tried.
+  - A learner can select tests with `-k` in either `pytest` or `tutor test`. If the selection
+    leaves out tests of an exercise, an otherwise passing attempt is recorded as `incomplete`.
+    The process still returns pytest's own exit status. Older successful `tutor test` attempts
+    with a logged selection but no coverage flag count as incomplete in the report.
 - Risk tiers for a course's modules (design for the generalization phase): pure
   computation (numpy, networkx) is low and runs on the host; file- or URL-capable libraries
   (pandas `read_csv` takes URLs, numpy `load` unpickles) are medium; system-level ones
@@ -260,8 +302,38 @@ themselves, so a cheap layer comes first and a stronger one later.
     (`interface: "function"`: student.c holds functions; a given driver.c and header in the
     exercise folder have the main, and the header lets the compiler check both sides agree).
     Not ctypes: a crash in the student's code would take pytest down with it, a failed test
-    would read as an error, and rules 2 and 3 would judge wrongly. Several files with a
-    Makefile: later.
+    would read as an error, and rules 2 and 3 would judge wrongly.
+    - Several files (owner, 2026-12-06; "later" until then, with the Makefile). Split in two
+      on the owner's word. First, built: a function exercise may give more C files than
+      driver.c and student.h. The draft's `given_files` (file name -> content, `.c` and
+      `.h` only) are written beside the driver, given as they are; the student still
+      writes student.c alone, so the reference, the skeleton, the mutants, attempts, hints
+      and the held-out check keep their one file. A name is lower-case letters, digits
+      and `_` with no folder (it becomes a word on a compiler's command line, and
+      "Report.c" is report.c on macOS and Windows), and none of student.c, student.h,
+      driver.c, reference.c, skeleton.c; an empty file, or any given file in a whole
+      program, is a format error. The validator's rules did not change: rule `safe`
+      already read every .c and .h of the exercise folder and let `#include "..."` name
+      the folder's own files, and the tests name each .c in `build(...)`. Metadata has no
+      new field: the folder says which files there are. A header as the student's file
+      (writing an include guard) is not built: the student's file would need a second
+      suffix in every module that reads it. Checked with a stand-in model: the example
+      with its printing moved into a given module goes to a saved exercise through the
+      real validator, on the host and in the container (`pytest -m docker`), and such a
+      module that calls `system` is refused. C's prompts say what the field is for (an
+      item about a program of several files, else empty; a guard in each header; no part
+      of the answer in a given file; each .c named in `build(...)` and in the question's
+      Run command), and the plan prompt lets a function item ask for given modules in its
+      `notes`, never for a header or a Makefile as the student's file. Not measured: no
+      model has written such an exercise, the regression set cannot ask for one (the
+      synthetic C lectures teach no program of several files), and its baseline had not
+      been run when these parts changed, so the set's first run measures the prompts as
+      they are now. The first real one is a batch on the C course's lecture on several
+      files. Second, not built, to be designed on its
+      own: an exercise whose file is the Makefile. Its recipes are shell commands, which a
+      learner's own run would execute on their machine, so it needs a static check of its
+      own, a way to run `make` in the tests, `make` in the image, and a student's file
+      that is not student.c.
   - `tutor.testkit_c`. `build(...)` compiles while pytest imports the test file, so a compile
     error is a collection error and the run an ERROR: a skeleton that does not compile fails
     rule 2 as an import error does, and such a mutant is "broken", not "killed".
@@ -301,6 +373,17 @@ themselves, so a cheap layer comes first and a stronger one later.
     the exercise in `fopen` and the like. It exists for the learner's own runs, which compile
     the generated skeleton and driver on their machine: a filter that stops the obvious, as
     layer A does for Python.
+    Other spellings (2026-11-18, the same review as layer A's four rules; each passed until
+    then). A compiler joins a line that ends in a backslash to the next before it reads any
+    token, so `sys\` then `tem("id")` was two harmless words and `#inc\` then
+    `lude <unistd.h>` no include: the check now joins such lines first, leaving every later
+    line its number. `%:` is another spelling of `#` (so `%:include`, and `%:%:` for `##`):
+    refused outside strings. Trigraphs (`??=` for `#`, `??/` for a backslash) are refused
+    anywhere, comments and strings included, and not read: a compiler reads them under
+    `-std=c11` and not under `-std=gnu11`, so the code's meaning would depend on the flags.
+    None of the 124 C files of the courses' batches and the examples uses either, and the
+    check's findings on them are the same before and after. Still open, as for Python: a
+    path built when the program runs (`getenv("HOME")`).
   - Rule `api` reads tokens (`forbidden_calls`, `required_definitions`; a definition is a name,
     its parameters and a body); rule `main` asks a whole program's student.c and reference.c
     for main and does not apply to a function exercise; rule 5 does not apply.
@@ -401,8 +484,9 @@ themselves, so a cheap layer comes first and a stronger one later.
       language" (C, and the languages not supported yet, greyed) and a line when the
       lectures compile C; then each language's own settings, Python's packages and tools
       (the rest of [requires], with "Exercises may import") and C's flags and headers
-      (`_language_c.html`, only once C is in the list). A later language adds a row in
-      `tutor.languages.LANGUAGES` and a `_language_<key>.html`. Removing C now takes gcc out
+      (`_language_compiled.html`, only once C is in the list; C++'s part is the same
+      template, 2026-12-07). A later language adds a row in `tutor.languages.LANGUAGES`
+      and a part of its own. Removing C now takes gcc out
       of [requires] too, as it is C's row (it used to stay); accepting gcc from the lectures'
       candidates adds C, with the version typed (an explicit click, so C is still declared,
       not inferred). A pure Python course shows no C settings at all.
@@ -489,12 +573,80 @@ themselves, so a cheap layer comes first and a stronger one later.
       unchanged), and the leak check blanks C comments, so the question's text in the
       reference is not taken for code.
     - Held-out checks the learner's own C code (the passing student.c, the `.c` copies of
-      failing runs). A model's held-out solutions and the teaching judge stay Python-only
-      (their prompts and calibration are Python's): both refuse a C exercise by name, and a
-      model's file in a C exercise would be skipped, never run unchecked. To be designed
-      with the first real C batches.
+      failing runs).
+    - A model's held-out solutions for a C exercise (owner, 2026-12-05; until then the
+      writer refused a C exercise by name and the check never ran a model's file in one,
+      there being no static check for it). `heldout_writer.py` writes correct.c, slides.c
+      and wrong_NN.c from prompts of its own (`C_COMMON`, `C_TASKS`, `c_user_prompt`): the
+      file to write and the given files it must fit, the course's flags, C's code rules as
+      rule `safe` applies them, and the question, the starting file, a function exercise's
+      driver.c and header, the sample data and the slides each between tags the system
+      prompt names as material, not instructions. The system prompt is the same for an
+      exercise's five calls and the task comes last, as in Python's. A reply is kept only
+      when `csource` finds no hazard in it (the standard headers and the course's
+      `[safety] allow_headers`; no process, network or system-call names) and it defines
+      the names the tests need (`main`, or the function the driver calls). It is not
+      compiled there (owner): the module runs nothing, and C is compiled only in the
+      course's container, whose gcc is not this machine's clang; a file that does not
+      compile shows in the check, as "the model's own mistake" for a correct one (the
+      oracle's run fails too) and as "broken" for a wrong one, neither a finding. A wrong
+      one may be a memory error the sanitizers report on every run (an index past an
+      array, memory used after free), never a read of uninitialised memory or other
+      behaviour that differs from run to run (owner: the generate prompt's rule for C
+      mutants). `validation/heldout.py` changed in two places only: it looks for the
+      exercise's own suffix in `heldout/model/`, and a model's .c file gets
+      `csource.find_hazards` with the lists rule `safe` uses before anything compiles it
+      (a file of another language's suffix is never run). Its table of outcomes is
+      unchanged. Python's prompts, reply schemas and inputs' hash are pinned by a test,
+      computed with the code from before the change, so files already written are kept;
+      C's inputs hash with `C_PROMPT_VERSION`. C's prompts are not calibrated. Checked
+      with stand-in models, and in the container with the example's reference and a
+      mutant standing in for a model's files (`pytest -m docker`); the first real run on a
+      C batch is the owner's click.
+    - The teaching judge reads C exercises (owner, 2026-12-05; it refused them by name
+      until then). C has a prompt of its own (`judge/teaching.py`, `C_SYSTEM` and
+      `_c_user_prompt`): Python's four points word for word, then a paragraph on what a C
+      exercise is (student.c compiled with the course's flags, the tests under the
+      sanitizers, a function exercise's header and driver.c given as they are), and, as
+      every prompt written since 2026-11-07, the slides, the question, the starting file,
+      the given files, the hints' Useful functions and the reference each between tags the
+      system prompt names as material, not instructions. The layout is Python's: what a
+      lecture's exercises share first, the exercise last. Python's prompt is calibrated
+      and stays byte for byte: `tests/test_judge.py` pins its system prompt, both parts of
+      its user message and its inputs' hash, computed with the code from before the change,
+      so no Python verdict on file is judged again. C's inputs hash with a version of
+      their own (`C_PROMPT_VERSION`). Not calibrated: no C exercise has the owner's
+      ratings yet (the demo course's were made for its screenshots), so the batch page
+      says beside the button to read C's points as reminders; the letters still show only
+      for an exercise the owner has rated. `--calibrate` with planted defects still reads
+      a variant's `reference.py` only. Checked so far with a stand-in model; the first
+      real run on a C batch is the owner's click.
+    - A regression set (owner, 2026-12-06; the roadmap kept it for after a second C
+      batch, and the owner took it earlier, with the judge and the held-out check, so that
+      the next change to C's prompts has something to be measured on). C's prompts are not
+      calibrated and no test pins them, so a change to them was checked only by the next
+      batch, on other items. `examples/regression/c-workshop.json` is nine plan items over
+      the synthetic C lectures (public, no course's material): six from the demo course's
+      approved plan and three written for the set, where the first real batch's first
+      drafts failed (a `printf` format and a computed fraction, what a read returns at the
+      end of the input) and one debugging exercise, so more than one exercise type is
+      run. `python -m tutor.graph items SET.json --batch LABEL` sends each item through
+      the item graph with no plan and no approval, one after another; an item that stops
+      on an error is logged and the others run on, and the same command again generates
+      only the items with no saved or discarded result (an error is not a result).
+      `python -m tutor.eval compare BATCH_A BATCH_B` prints the two runs side by side
+      from their `generation.jsonl`, each item's last line: outcome, repair rounds, the
+      name of the check the first draft failed (never its text) and tokens, with a note
+      when the runs differ in model or settings. Not a gate: one run per item is one
+      sample, so the table says which items changed and where to read the drafts, and no
+      threshold is set. A run is paid and is the owner's to start, on a course made for it
+      from the workshop's lectures, never on the demo course. Checked with a stand-in
+      item graph and made-up records; no real run of the set has been made, so there is no
+      baseline yet.
     - With no "## Run" section, a C question's "How to run" compiles with the course's own
-      flags, and a function exercise's driver.c (`question.c_run_command`).
+      flags, and every C file the exercise's folder gives beside student.c: a function
+      exercise's driver.c, then any other module in name order (`question.c_run_command`;
+      2026-12-06, before a draft could give such a module, so that the command links).
     - VS Code: ticking C on the Environment page also writes `.vscode/c_cpp_properties.json`
       with the flags' C standard (`-std=c99` -> cStandard c99) and the flags, so completion
       and red underlines follow the course and not the compiler's default (owner's
@@ -508,6 +660,180 @@ themselves, so a cheap layer comes first and a stronger one later.
   - C and C++: gcc or clang, a compile per run; a static check cannot bound what C does
     (pointers, inline assembly, system calls), so container only; sanitizers (ASan, UBSan)
     turn memory errors into failing tests. C++ reuses C's compiler and harness.
+  - C++ is the one exception to "designed when a real course needs it" (owner, 2026-12-06):
+    no course of the owner's teaches C++ in its lectures, so it is designed against
+    synthetic lectures written for the repository, `examples/lectures/cpp-workshop` (three
+    weeks: streams and strings, vectors and algorithms, classes and memory). The exception
+    holds because C++ goes down C's path (the same compiler family, container, sanitizers
+    and test kit), so little is left to guess; a language with a path of its own still
+    waits for a course. What no course decided is a default the course can change or that
+    stays out: `-std=c++17 -Wall`; tests are pytest running the compiled program, as for
+    C, with no GoogleTest; the standard library only, no third-party libraries. The
+    steps, as C's were: (1) validation, built:
+    a record per compiled language in `tutor.compiled` (suffix, compiler, default flags,
+    `[requires]` name) that the validator reads through `ExerciseFiles.compiled` instead
+    of comparing the language with "c"; `testkit_c.build` picks the compiler by the
+    sources' suffix (and leaves out `-Werror=implicit-function-declaration`, which g++
+    refuses); metadata says `"language": "cpp"` (`schema.CppMetadata`, CMetadata's fields;
+    `metadata-cpp.schema.json`), and the shapes are C's: a whole program in student.cpp,
+    or student.cpp with a given driver.cpp and student.h, where a class's declaration
+    goes when the student writes its member functions. `csource.py` reads C++ with the
+    same tokens and rules, and three additions that keep it in step with the compiler:
+    a number is one token, so a digit separator (`1'000`) does not open a character
+    literal and hide what follows; a raw string literal is refused, not read (inside one
+    a backslash at a line's end joins nothing, while the check joins lines first, so the
+    two readings could be made to differ; the lectures teach none); a literal path a file
+    stream is made from is held to `fopen`'s rule. Its headers are C++17's without
+    `<thread>` and what goes with it, `<filesystem>`, `<random>` and `<regex>`; a course
+    allows more in `[safety] allow_headers`. `required_definitions` and `entry_point`
+    name a member function by its own name. A course cannot declare `[languages.cpp]`
+    until generation (3) exists: declared earlier, its exercises would be generated as
+    Python. Two hand-written examples (`examples/station-*-cpp`: a whole program, and a
+    class's member functions with a given driver.cpp) pass every rule under clang and under
+    g++ 14; their question.md is written by the same code as C's, which takes the compiler,
+    the files' suffix and the flags from the language's record (`question.c_run_command`),
+    brought forward from (4) because an example's question.md is checked against that code.
+    The image gets g++ from `[requires] gxx = "14"`: the table's names are read as package
+    names throughout, and "g++" is not one, so the compiler is spelled as conda spells it.
+    It is a step after C's (`apt-get install g++ libc6-dev`, 57 MB over gcc alone), so a C
+    course's recipe and image name stay as they were; Debian's g++ is its gcc's version, so
+    gxx picks the Debian release as gcc does, the two must share a major, and the image
+    record compares gxx with the measured gcc and keeps its shape. `pytest -m docker`
+    validates both examples in such an image.
+    (2) what shows `gxx` before a course can declare C++: the Environment page names the row
+    "C++ compiler (g++)", takes a g++ of another version or make on this machine as
+    differing, not missing, and starts its version box at the major, all as for gcc.
+    (3) generation, with prompt parts of its own and a regression set over the synthetic
+    lectures. Built: plan and draft models of C++'s own
+    (`CppExerciseDraft`: student_cpp, student_h, driver_cpp, given_files, reference_cpp), so
+    C's schemas keep their text; a profile names the draft's fields, and writing a draft
+    out, its shape check and applying a mutant read the profile (`graph/drafts.py`);
+    `prompt_parts/cpp.py` fills the one template, sharing with C by import what does not
+    differ (the marks on outside text, the test kit's API, the rule-3 hint), and names what
+    the static check refuses in C++. A class the student implements is declared in
+    student.h. What a C course sends is unchanged, pinned by one hash
+    (`tests/test_graph_cpp.py`). Until (4) only a caller that names the language reaches
+    it: a stand-in model's C++ draft is generated, validated by g++ in a container and
+    saved (`pytest -m docker`). `examples/regression/cpp-workshop.json` is ten plan items
+    over the synthetic lectures (four whole programs, six function exercises, two of them
+    on a class and one a debugging exercise); its first run, which is also the first time a
+    real model reads the C++ prompts, waits for (5). (4) the learner's side, before a
+    course can declare C++ (reordered 2026-12-06): each of these works from an exercise's
+    own files and metadata, so it is built and tested on the hand-written examples first,
+    and no button of a C++ batch is broken on the day one can be generated. Built: `tutor
+    test` runs a student.cpp with C++'s flags (it asks for `[languages.cpp]`, as it asks
+    for `[languages.c]`), and the exercise page names student.cpp. The hint command has
+    C's rules in C++'s words, with C's keys where the mistake is the same, read by patterns
+    of C++'s own (gcc's sanitizer library is C++, and C's patterns must go on passing its
+    .cpp frames by; a C++ report's place is its first frame outside the standard library),
+    and four of its own, each written from output measured with clang and with g++ 14: an
+    exception nobody caught (the two standard libraries word it differently), the wrong
+    form of delete (reported at run time only on Linux), a member function declared and
+    never defined, and the header g++ says a name needs. The teaching judge reads a C++
+    exercise as it reads a C one: the same four points, a paragraph on what differs in C++
+    in place of C's (a class the student implements is declared in the given student.h),
+    C's tags and the sentence naming them, its files by their own names, and a hash of
+    its own; C's prompt is byte for byte as it was (pinned in `tests/test_judge.py`). Not
+    calibrated, and no real model has read it. The held-out writer writes correct.cpp,
+    slides.cpp and wrong_NN.cpp from a system prompt of C++'s own (a class declared in the
+    given header gets its member functions and no new member; C++'s code rules as the
+    static check reads them), C's boundary and user message, and C's tasks with C++'s
+    examples of a memory error; a reply is checked by the static check as C++, and the
+    held-out check runs the files with g++ in the container. C's prompts, schemas and hash
+    are as they were (pinned). With that the learner's side is built. (5) `[languages.cpp]` opened, with
+    what hangs on a course's languages (`languages.LANGUAGES`, which the page's "Add a
+    language", doctor's parts and the host setup page all read, so none of them can show
+    C++ earlier): the Environment page's language part (adding and removing C++, its flags
+    and headers, VS Code's C++ standard), doctor's C++ part with a smoke example, the host
+    setup page, and the compiler in the requirements a model reads from lectures. Decided
+    (owner, 2026-12-07): a course has one compiled language, C or C++, since its plan,
+    drafts and prompts are one language's; a file declaring both is reported
+    (`languages.problems`), not half used. g++ in a lecture is recognised in code from the
+    model's entry, with no change to the requirements prompt, whose new version would make
+    every course pay to read its lectures again. Adding C++ writes `gxx` alone to
+    `[requires]`: the image's g++ brings its gcc. Built first, with nothing a C course
+    sees changed: what holds for any compiled language asks
+    `languages.compiled_language`, not `is_c` (host refused as the place tests run, the
+    course page's gap, the new-batch page), and names the course's own language; the
+    flags proposed from the lectures are read per language (`g++`, `c++` and `clang++`
+    lines for C++); `.vscode/c_cpp_properties.json` gets `cppStandard` for a C++ course.
+    Opened (2026-12-07): `languages.SUPPORTED` and `LANGUAGES` hold C++. The Environment
+    page adds, saves and removes it as it does C, with the one settings template for both
+    and notices of C++'s own; while a course has one compiled language the other is not
+    offered, and a request for it is refused. A C++ course may allow headers with no
+    suffix (`filesystem`) or `.hpp`. In `[requires]`, `g++`, `c++` and `clang++` are
+    told to be written `gxx`, and `cmake` is refused as a build tool no exercise is built
+    with. Doctor's C++ part is C's three conditions under C++'s names (the gcc 12
+    AddressSanitizer row reads `gxx`), with `station-rain-summary-cpp` as its smoke
+    example. The batch page's note that the judge's prompt is unchecked shows for C++
+    too. A course declaring C++ goes from a plan to a saved exercise with a stand-in
+    model, validated by g++ in the container (`pytest -m docker`). Around it
+    (2026-12-07): among the requirements a model reads from lectures, an entry whose quote
+    shows `g++` or `clang++` becomes `gxx`, whether the model listed it as "other" or as
+    a C compiler whose quote shows no C compiler (`materials/requires.check`; what a real
+    model answers for g++ under the unchanged prompt is not measured, these are the two
+    answers the code takes); accepting `gxx` from the candidates adds C++, as accepting
+    `gcc` adds C, and with both ticked the course becomes a C++ one; the host setup page
+    has C's part for C++ (`gxx`, `CXX`, `c++`). First runs with real models
+    (2026-12-07), on a course made from the synthetic lectures (generate deepseek-v4-flash, repairs from the second deepseek-v4-pro, oracle
+    claude-sonnet-5-5), the regression set's ten items, one run each. `cpp-v1`: 9 saved,
+    1 discarded (a class exercise, one mutant alive after three repairs); 2 first drafts
+    VALID, 6 failed rule 1, 1 rule 2, 1 rule 3; 625,719 tokens. Read, the six rule-1
+    drafts were not one fault: expected values wrong in the tests of four (the spaces of a
+    padded line counted by hand; every line of a 300-value input worked out by a formula
+    of the test's own, wrong twice; a tie that was none), a reference that left the
+    question in four (a return value against its own comment, a `pop` that was `const`,
+    an "error: " before the message asked for, a forbidden call), and once a driver that
+    reads a character with `>>` and so cannot be given a space. No draft failed to parse
+    and none was stopped by g++. A paragraph was then added to C++'s `test_data` part
+    alone (`prompt_parts/cpp.py`; C's words stay C's object): a padded line's expected
+    text is written with the question's widths in an f-string, and a test on a large
+    input checks what needs no simulation. `cpp-v2`, same set and models: 10 saved, 5
+    first drafts VALID, 487,270 tokens. What that shows, with one sample per item: the
+    padded-line item's first draft built its expected lines with an f-string and was
+    VALID (it had failed rule 1 twice); the large-input sentence was not followed (the
+    class item's test again checked every line of a 50-value input, this time correctly).
+    The other changes between the runs are not attributed to the paragraph: two items it
+    does not bear on passed at once, and two others took more rounds. Not read by a real
+    model yet: the judge's, the hints' and the held-out writer's C++ prompts.
+    The 19 saved exercises were then read for their teaching (2026-12-07, by Claude; five
+    Concept sections by their headings only). No statement about C++ was found wrong, and
+    the references are numbered steps with the example's values, the hints go by level,
+    every departure from the slides is listed as an assumption. Nine can be used as they
+    are. Two mislead: a question whose example output has the wrong number of spaces (its
+    tests were repaired, its example and the reference's comments were not), and hints
+    that tell the learner to print a line number the question never asks for (with a
+    mutant about it and an unused counter left in the reference). Eight have one gap each:
+    a Concept that says two things about where the read goes; an example whose prices
+    round half to even with no word on it; a Concept whose pseudocode is the task's own
+    rule; the mutant with `<=` in the sorting rule, which the item is about, dropped in a
+    repair where a test was wanted; the constructor with its initialiser list already in
+    the skeleton of both class exercises; and the debugging item, whose bug in both runs
+    is none of the slide's three and uses the condition the slide gives as the safe one.
+    What these have in common: no rule sees them, since they sit in the question's text,
+    the hints and comments; and four are what a repair left behind, which changes what the
+    validator named and not the example, the hints or the assumptions written for the
+    draft before. The two runs do not differ in this. Two faults were the set's own: one
+    item asked for `std::istringstream`, which no lecture teaches, and one for a function
+    the slide prints whole. Both items were rewritten the same day (the first finds a
+    line's words by their positions; the second, now `order-and-longest-run`, asks for the
+    longest run of a letter, and says that the letter is never a space, since the driver
+    reads it with `>>`); the two runs above say nothing about the rewritten items.
+    `cpp-v3` (2026-12-08), same models, the set with its two rewritten items and rule
+    `ex` on: 10 saved, 3 first drafts VALID, the other 7 failed rule 1; 579,539 tokens.
+    Two items that passed at once in `cpp-v2` failed rule 1 here under the same prompt:
+    with one run per item that is the spread between runs, not a change. Rule `ex` ran
+    on the four whole programs and failed one draft once (`validation.md`, rule `ex`).
+    The rewritten items, read: the first finds its words by positions with `size()` and
+    `substr`, its metadata forbids the string streams, and its hints and mutants agree
+    with the question about the line number; the second is a new task, but its Concept
+    gives the whole of `longest_run` as pseudocode, so the fault the item was rewritten
+    for (a function printed whole) came back from the generated Concept, not from the
+    slide. Not read in this run: the other eight exercises, every mutant, and what each
+    of the seven rule-1 drafts got wrong. Counted afterwards over the three runs, about
+    15 of the 29 exercises have a Concept that gives their own method, where the reading
+    above recorded one; two checks for it were measured and neither became a rule
+    (`validation.md`, the entry after Concept).
   - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
     differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
     test with JUnit, which bears on whether tests stay pytest.

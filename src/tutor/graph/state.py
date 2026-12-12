@@ -13,7 +13,7 @@ from typing import Annotated, Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from tutor.schema import CMetadata, Metadata
+from tutor.schema import CMetadata, CppMetadata, Metadata
 
 # Fewer planted mistakes make rule 3 a weak check; a draft keeps at least this many after
 # leaving out mutants that cannot be applied (drafts.write_draft).
@@ -111,10 +111,64 @@ class CExerciseDraft(_Strict):
     # student.c defines, and the main that reads a test and calls them. "" for a program.
     student_h: str = ""
     driver_c: str = ""
+    # Function interface only: more C files given to the student as they are, beside
+    # driver.c and student.h (a module student.c calls, with its header), for an exercise
+    # on a program of several files. The student still writes student.c alone. The
+    # description reaches the model in the draft's JSON Schema.
+    given_files: dict[str, str] = Field(default={}, description=(
+        "Function exercise only, usually empty: other .c and .h files given to the student "
+        "as they are, file name -> content (a module student.c uses, and its header). Plain "
+        "lower-case names, not student.c, student.h or driver.c. Every .c here is also named in "
+        "build(...)."))
     test_student_py: str
     hints_md: str
     data_files: dict[str, str] = {}  # path inside the exercise folder -> content
     reference_c: str
+    oracle_py: str
+    test_oracle_py: str
+    mutants: Annotated[list[MutantDraft], Field(min_length=MIN_MUTANTS, max_length=6)]
+
+
+# C++'s models, of their own for the same reason: C's schemas, which a C course's models
+# receive, keep their exact text. The shapes are C's (docs/design/execution.md, "Languages
+# in the plan"): a whole program in student.cpp, or student.cpp with a given driver.cpp and
+# student.h, where a class's declaration goes when the student writes its member functions.
+
+class CppPlanItem(PlanItem):
+    """A plan item of a C++ course: every exercise is C++."""
+
+    framework: Literal["cpp"]
+
+
+class CppBatchPlan(_Strict):
+    items: Annotated[list[CppPlanItem], Field(min_length=1)]
+
+
+class CppExerciseDraft(_Strict):
+    """A C++ exercise as the generate and repair models return it. Code in C++, tests and
+    the oracle in Python (they run the compiled program through tutor.testkit_c)."""
+
+    diagnosis: str = Field(default="", description=(
+        "Repairs only, before any file: which test or rule failed, the right result worked "
+        "out by hand from the question, and which file is wrong (test, reference, question "
+        "or mutant) and why. Empty for a first draft."))
+    metadata: CppMetadata
+    student_cpp: str  # the question in an opening /* */ comment, then the skeleton
+    # Function interface only, both given to the student as they are: what student.cpp
+    # defines (prototypes, or a class's declaration), and the main that reads a test and
+    # uses it. "" for a program.
+    student_h: str = ""
+    driver_cpp: str = ""
+    # Function interface only: more C++ files given as they are, as in a C draft.
+    given_files: dict[str, str] = Field(default={}, description=(
+        "Function exercise only, usually empty: other .cpp and .h files given to the student "
+        "as they are, file name -> content (a module student.cpp uses, and its header). Plain "
+        "lower-case names, not student.cpp, student.h or driver.cpp. Every .cpp here is also "
+        "named in build(...)."))
+    test_student_py: str
+    hints_md: str
+    data_files: dict[str, str] = {}  # path inside the exercise folder -> content
+    reference_cpp: str
     oracle_py: str
     test_oracle_py: str
     mutants: Annotated[list[MutantDraft], Field(min_length=MIN_MUTANTS, max_length=6)]
@@ -135,6 +189,12 @@ class ItemState(TypedDict, total=False):
 
     item: PlanItem
     context: str  # the course pages the model sees
+    # The question's Concept written by a call of its own (graph/concept.py), when the
+    # `concept` setting is "apart" and the batch is in learn mode; absent otherwise.
+    concept: str
+    # That Concept has more written lines than `concept_lines` after its second try and is
+    # used all the same (the run's log says so); absent otherwise.
+    concept_long: bool
     draft: ExerciseDraft | None  # None after a format error
     draft_json: str  # the last reply, shown to repair
     unchanged: bool  # that reply repeated the one before it (repair says so next time)

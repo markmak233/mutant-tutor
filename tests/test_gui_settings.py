@@ -404,7 +404,7 @@ def test_a_change_that_would_touch_another_table_is_not_written(course, monkeypa
 
 
 def test_a_new_key_goes_after_the_tables_last_key_not_its_trailing_comment():
-    """Pins tomlkit's Container._insert_after, which toml_edit.put relies on."""
+    """Adding a key keeps the comment beside the table it describes."""
     doc = tomlkit.parse('[llm.roles]\nvision = "a"  # x\n\n# about the next table\n[next]\n')
 
     toml_edit.put(doc["llm"]["roles"], "oracle", "b")

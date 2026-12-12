@@ -4,6 +4,7 @@ pip install -e ".[gen]".
     python -m tutor.graph plan --lectures L4.1 L4.2 --batch w4 [--prefs "..."] [--count N]
     python -m tutor.graph resume --batch w4 [--approve | --feedback "..."]
     python -m tutor.graph item ITEM.json --batch w4-exp      (one item, for experiments)
+    python -m tutor.graph items SET.json --batch c-v2        (a fixed set of items, no plan)
 
 `plan` asks the `plan` role's model ([llm.roles] in workspace.toml; the `generate` role if
 there is none) for a batch plan from coverage.md's gaps, shows it, and waits for the owner:
@@ -37,12 +38,13 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from tutor import compiled
 from tutor.config import WORKSPACE_FILE, WorkspaceError, load_env, load_workspace
 from tutor.container import ContainerError, check_course
 from tutor.exchange import AwaitingAnswer
-from tutor.graph.batch import latest_results, write_manifest
+from tutor.graph.batch import blocking_problems, item_summary, latest_results, write_manifest
 from tutor.graph.languages import course_language, profile_of
-from tutor.graph.nodes import Deps, check_round, reusing_reports
+from tutor.graph.nodes import Deps, check_round, log_error, reusing_reports
 from tutor.graph.plan_review import _owner_decision, approval_decision
 from tutor.graph.settings import (
     DEFAULTS,
@@ -90,9 +92,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="change a setting for the rest of the batch")
     item = sub.add_parser("item", help="generate one item from a JSON file")
     item.add_argument("item_file", type=Path)
-    for p in (plan, resume, item):
+    # A fixed set (examples/regression/): the same items again, to compare two prompts.
+    items = sub.add_parser("items", help="generate every item of a JSON list, with no plan")
+    items.add_argument("set_file", type=Path)
+    for p in (plan, resume, item, items):
         p.add_argument("--batch", required=True, help="batch label, e.g. w4-spark")
-    for p in (plan, item):
+    for p in (plan, item, items):
         # Defaults of None: a flag left out must not hide the workspace's [generation].
         p.add_argument("--set", action="append", metavar="NAME=VALUE",
                        help="a generation setting for this run, e.g. max_rounds=2 "
@@ -132,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
         _check_language(workspace)
         if args.command == "item":
             return _item(args, workspace, build)
+        if args.command == "items":
+            return _items(args, workspace, build)
         return _batch(args, workspace, build)
     except (WorkspaceError, ContainerError, LLMError, OSError, ValidationError, ValueError) as e:
         print(f"stopped: {e}", file=sys.stderr)
@@ -139,17 +146,19 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _check_language(workspace: Path) -> None:
-    """A C course's exercises are validated only in a container (docs/design/execution.md, "C"): one
-    whose tests would run on this machine fails rule `safe` on every draft, so it stops here,
-    before any model is paid for. ValueError with what to do."""
-    if course_language(workspace) != "c":
+    """A C (or C++) course's exercises are validated only in a container
+    (docs/design/execution.md, "C"): one whose tests would run on this machine fails rule
+    `safe` on every draft, so it stops here, before any model is paid for. ValueError with
+    what to do."""
+    language = compiled.get(course_language(workspace))
+    if language is None:
         return
     with (workspace / WORKSPACE_FILE).open("rb") as f:
         runner = tomllib.load(f).get("isolation", {}).get("runner")
     if runner != "container":
-        raise ValueError('this is a C course, and C exercises are validated only in a '
-                         'container: set [isolation] runner = "container" (the Environment '
-                         "page, step 3) and build the test image")
+        raise ValueError(f'this is a {language.title} course, and {language.title} exercises '
+                         'are validated only in a container: set [isolation] runner = '
+                         '"container" (the Environment page, step 3) and build the test image')
 
 
 def _given(args) -> dict:
@@ -251,26 +260,42 @@ def _optional_role(role: str, profile: str | None, workspace: Path):
     return config_for(role, profile, workspace)
 
 
-def _item(args, workspace: Path, build) -> int:
-    item = profile_of(workspace).plan_item.model_validate_json(
-        args.item_file.read_text(encoding="utf-8"))
+def _experiment(args, workspace: Path, what: str) -> tuple[Path, Deps]:
+    """The batch folder and dependencies of `item` and `items`: the label's folder if one
+    exists (a run goes on in it), else today's; models and settings from this command.
+    `what` opens the line that says who generates: the item's id, or how many items."""
     existing = sorted((workspace / "batches").glob(f"*_p3-{args.batch}"))
     batch_dir = (existing[-1] if existing
                  else workspace / "batches" / f"{date.today()}_p3-{args.batch}")
     settings = resolve(workspace, _given(args))
     deps = _deps(workspace, batch_dir, _profiles(args), settings)
+    # One line saying who writes what and where it goes, then the settings that differ.
     oracle = f", oracle {deps.oracle_config.name}" if deps.oracle_config else ""
     oracle += f", repair {deps.repair_config.name}" if deps.repair_config else ""
     thinking = "on" if settings.thinking else "low"
-    print(f"{item.id}: {deps.config.name} ({deps.config.model}, thinking {thinking}"
+    print(f"{what}: {deps.config.name} ({deps.config.model}, thinking {thinking}"
           f"{oracle}) -> {batch_dir.relative_to(workspace)}", flush=True)
     _show_settings(settings)
+    return batch_dir, deps
+
+
+def _run_item(item, deps: Deps, build, final: dict) -> None:
+    """One item through its graph (read the pages, generate, oracle, validate, repair, save
+    or discard), each node's update printed and gathered into `final`. The caller owns
+    `final`, so what the item reached is still there when a node raises."""
+    for update in build.build_item(deps).stream({"item": item}, stream_mode="updates"):
+        for node, change in update.items():
+            final.update(change or {})
+            _progress(item.id, node, change or {})
+
+
+def _item(args, workspace: Path, build) -> int:
+    item = profile_of(workspace).plan_item.model_validate_json(
+        args.item_file.read_text(encoding="utf-8"))
+    _batch_dir, deps = _experiment(args, workspace, item.id)
     final: dict = {}
     try:
-        for update in build.build_item(deps).stream({"item": item}, stream_mode="updates"):
-            for node, change in update.items():
-                final.update(change or {})
-                _progress(item.id, node, change or {})
+        _run_item(item, deps, build, final)
     except AwaitingAnswer as e:
         # Run the same command again once answered: the item replays up to here.
         print(f"request {e.request_id} waits for the assistant: answer it "
@@ -282,6 +307,79 @@ def _item(args, workspace: Path, build) -> int:
         write_manifest(deps, [item])
         return 0
     return 1
+
+
+def _measured(log: Path) -> set[str]:
+    """The items of a batch that already have a result: those whose last line in
+    generation.jsonl is saved or discarded. An error is not a result (the model was
+    unreachable, Docker stopped), so its item runs again."""
+    last: dict[str, str] = {}
+    if log.is_file():
+        for line in log.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                row = json.loads(line)
+                last[row["exercise"]] = row["outcome"]
+    return {exercise for exercise, outcome in last.items() if outcome in ("saved", "discarded")}
+
+
+def _items(args, workspace: Path, build) -> int:
+    """`items`: every item of a fixed list through the item graph, one after another, with
+    no plan and no approval: the list is the same each time, which is what lets two runs be
+    compared (docs/design/execution.md, "C"; examples/regression/).
+
+    Exit code 0: every item has a result, saved or discarded (a discarded item is a
+    measurement, not a failed command); 1: an item stopped on an error; 3: an item waits
+    for an assistant's answer. Run the command again with the same label to go on: items
+    that have a result are not generated, or paid for, twice.
+    """
+    profile = profile_of(workspace)
+    rows = json.loads(args.set_file.read_text(encoding="utf-8"))
+    # The whole list is checked before any model is called, as an approved plan is: the
+    # language's schema, no id twice, slide ranges in their form. The lecture names are
+    # not checked here (each item's first node stops it, unpaid, if its pages are not
+    # read), and an id used in another batch is allowed: a set is generated again and
+    # again in one course, each run in its own batch and drafts folder.
+    items = profile.batch_plan.model_validate({"items": rows}).items
+    if problems := blocking_problems(items, sorted({i.lecture for i in items}), existing=[]):
+        raise ValueError("the set cannot run: " + "; ".join(problems))
+    batch_dir, deps = _experiment(args, workspace, f"{len(items)} items")
+    measured = _measured(deps.generation_log)
+    results = []
+    for item in items:
+        if item.id in measured:
+            print(f"  [{item.id}] has a result in this batch: not generated again", flush=True)
+            continue
+        final: dict = {"item": item}
+        try:
+            # Docker may have stopped since the last item: this one reports it as its
+            # error, and no model is called to find out.
+            check_course(workspace)
+            _run_item(item, deps, build, final)
+        except AwaitingAnswer as e:
+            # Assistant mode: the next items go on and leave their own requests.
+            print(f"  [{item.id}] request {e.request_id} waits for the assistant", flush=True)
+            results.append(item_summary(item, final, waiting=e.request_id))
+            continue
+        except Exception as e:  # noqa: BLE001 - one item must never stop the others
+            error = f"{type(e).__name__}: {e}"
+            # Tokens a node spent before it raised (ConceptError.spent): it returned no
+            # update, so they are put into the item's state here.
+            final.update(getattr(e, "spent", {}))
+            log_error(final, deps, error)  # a line in generation.jsonl, like an outcome
+            results.append(item_summary(item, final, error))
+            continue
+        if final.get("outcome") == "saved":
+            write_manifest(deps, [item])
+        results.append(item_summary(item, final))
+    if not results:
+        print("every item has a result in this batch; use another --batch for a new run")
+        return 0
+    _summary(results, batch_dir, workspace)
+    outcomes = {r["outcome"] for r in results}
+    if "waiting" in outcomes:
+        print("answer the waiting requests (python -m tutor.exchange), then run this again")
+        return WAITING
+    return 1 if "error" in outcomes else 0
 
 
 def _batch(args, workspace: Path, build) -> int:
@@ -428,6 +526,13 @@ def _report_waiting(requests: list[str], batch: str) -> int:
 def _progress(exercise: str, node: str, change: dict) -> None:
     if node == "retrieve_context":
         text = f"context: {len(change['context']):,} characters of course pages"
+    elif node == "concept":
+        if not change:
+            return  # the generate call writes the Concept, or a review batch has none
+        lines = sum(1 for line in change["concept"].split("\n") if line.strip())
+        # Over the line limit after its second try, and used all the same (concept.py).
+        over = ", over the limit, used as it is" if change.get("concept_long") else ""
+        text = f"concept: written apart, {lines} lines{over}"
     elif node in ("generate", "repair"):
         state = "format error" if change.get("format_error") else "draft ready"
         by = f", {change['model']}" if change.get("model") else ""

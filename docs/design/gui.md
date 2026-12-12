@@ -288,7 +288,13 @@ late; the adaptive review screens can be built with it.
     `max_tokens_no_thinking` (16k) with room; 100, or a limit of PDF pages / 5 (about 48
     for four 60-page lectures), would be cut off.
 - Lectures and new courses (step 5, owner, 2026-11-06). A course's Lectures page lists each
-  PDF with what the cache holds (not read, read, image pages waiting). Uploads: PDFs only,
+  PDF with what the cache holds (not read, read, image pages waiting) and, since
+  2026-11-18, what its pages are cited by: its own slide numbers, or PDF pages when it
+  prints none (layout.md, "Slide numbers or PDF pages"). That column changed the page, so
+  `docs/images/lectures.png` is to be retaken on the demo courses. Checked by fetching the
+  pages from a running server on a scratch copy of a course (the Lectures table and a
+  waiting plan's row, "PDF pages 7-9"); it is a column and a label, no new action, and no
+  click was made. Uploads: PDFs only,
   checked by their first bytes; 100 MB each and 500 MB a request; the name kept as given
   (spaces, brackets, any letters) unless it holds a separator or a character Windows or a
   glob reserves, with ".pdf" in lower case, as the cache and the plan find lectures by that
@@ -371,12 +377,85 @@ late; the adaptive review screens can be built with it.
   generation with the preferences box, approving the batch plan there (step 4),
   browse batches with status from `validation.json`, progress from `attempts.jsonl`, mode and
   sources from `manifest.json`, coverage from `coverage.md`.
+- Checks after generation, on the batch page (owner, 2026-11-17; commands only until then):
+  "Judge teaching quality" (`python -m tutor.judge <batch>`), "Write held-out solutions"
+  (`tutor.heldout_writer`) and "Run held-out check" (`tutor.validation.heldout`), each a task
+  on the whole batch (`gui/after_checks.py`, `routes/checks.py`). The held-out check is two
+  buttons as it is two steps: writing spends tokens and runs nothing, checking runs tests and
+  calls no model, and the owner's own student files are held-out material without the first.
+  - A button that calls a model says which one. A course that names no such role gets a link
+    to its Models page and no button (the rule under "Models": the GUI does not read `.env`,
+    so it cannot tell whether a fallback exists). The judge is offered for a C course too
+    (2026-12-05; it was refused until C had a prompt of its own, docs/design/execution.md,
+    "C", step 4b), with a line saying that prompt has not been checked against ratings.
+  - The table gains two columns, verdicts only: the judge's four letters and how many checks
+    the held-out run flagged. The reasons (the judge's evidence, a check's output) quote the
+    question, the reference and test output, so they stay in the task's log; of `solutions/`
+    a page still reads verdicts and nothing else.
+  - The judge's letters show only for an exercise the owner has rated: the ratings are what
+    the judge is calibrated against, and a rating given after reading its verdict would only
+    agree with it. Before that the cell says "judged; shown once you rate it". The judge
+    task's log does show the verdicts, so the page says to rate first.
+  - What a run did is said beside its button (owner, 2026-11-17: the first click's effect was
+    not plain to see): how many exercises are judged and how many of those verdicts show, how
+    many the held-out check ran on and flagged, and a link to the last run's log. A cell with
+    an n names the points answered no ("no on: clear"), which is still a verdict. A held-out
+    flag is something to read, not an invalid exercise, and the line says so.
+  - A finished task goes back to the batch with a notice. The held-out check exits 1 when it
+    flags something, so that task stays on its log, as a failed validation does. All three
+    can be run again from a failed task: the two that call a model keep what is unchanged.
+- Hints on the exercise page (owner, 2026-11-18; a command only until then). The page has
+  two tabs, Question and Hints, each a page of its own (`/e/<id>/` and `/e/<id>/hints/`):
+  links, so no script is needed and a finished task can land on the Hints tab
+  (`gui/hints_page.py`).
+  - The exercise's `hints.md`: it sits in the exercise folder beside the question, so it is
+    the learner's side and the page may show it. What is not a numbered hint (the useful
+    functions) is shown; each "Hint N" is closed until opened, in learn and review alike, and
+    a review batch adds a line asking to try first. Rendered as the question is, raw HTML off.
+  - "Check my code" runs `python -m tutor.hint <exercise folder>` as a task: the learner's
+    tests in a temporary copy, not recorded as a run, the student file untouched; then a
+    rule, a known mistake, or the course's `hint` model. The page says where the code goes: to
+    no provider when the course names no `hint` model, else to the model it names, with a box
+    "without the model" (`--no-llm`). The mode's rule (a review batch is told only what goes
+    wrong) is the command's own.
+  - The latest hint is shown as the command printed it, as plain text; earlier ones are links
+    to their logs. Nothing of `solutions/` is read by the page: the command reads the mutants,
+    as it does from a terminal.
 - Solving stays in the IDE: "Open in VS Code" (step 2) runs `code <course folder> <student.py>`,
   the course folder and not the exercise's, since the course's `.vscode` settings put its venv
   in the terminal; VS Code reuses a window that has the folder open. `code` is looked up on
   PATH, then inside the macOS app (not on PATH here). JetBrains has its own launcher, later.
-  The GUI never runs the learner's tests; the IDE terminal's `tutor test` and ordinary host
-  `pytest` both use the shared attempts writer.
+  On a container course, "Run my tests in the container" (owner, 2026-11-10) starts `tutor test`
+  as a task; it, the IDE terminal's `tutor test`, and ordinary host `pytest` all use the shared
+  attempts writer (a host course still runs `pytest` in the terminal).
+  - Exception: hand-calculation answers in the GUI (owner, 2026-12-11, `gui/hand_answers.py`).
+    On a batch made with `hide_answers` (`tutor.answer_hiding.hides_answers`), the exercise
+    page's Question tab shows a "Your answers" form with one row per public single-target
+    top-level assignment (`NAME = ...` or `NAME: T = ...`) in `student.py`. Constants whose
+    value is `None` or a finite numeric literal (optional unary `+` or `-`, never `bool`) get a
+    number input pre-filled with the current value; constants whose value is an expression (code
+    written in the IDE to compute the number) or assigned more than once at top level are shown
+    read-only as "edit in VS Code" and never touched. Each input accepts only finite ASCII
+    numbers (integer, decimal, scientific notation; empty writes `None`) and writes back the
+    parsed number's canonical Python literal, replacing only the editable value byte spans via a
+    hidden sibling temp file. The server checks the form's SHA-256 digest before preparing
+    the patch, then serializes the final check and replacement across GUI requests. If it
+    detects an IDE edit before either check, it returns HTTP 409 and shows the current file.
+    Existing numbers whose normalized text exceeds the form limit stay editable in the IDE.
+    On a container course, "Save and run my tests" saves `student.py` and queues a
+    `learner-test` task with the saved SHA-256 digest. At startup the runner checks its
+    staged copy against that digest and asks for another run if the file has changed. On
+    a host course, the form offers "Save answers" and points to `pytest` in the course's
+    terminal. `tutor.attempts` records an
+    optional `tests` map (test short name to `passed`/`failed`/`errors`/`skipped`, never error
+    text) and `code_hash` (12-hex SHA-256 of the tested student file, on passing and failing
+    runs alike) in `attempts.jsonl`. A container run uses its staged file, and host pytest
+    reads the source before collecting the exercise so an edit during the run leaves the
+    recorded hash and failure snapshot tied to the earlier bytes. The page shows chips from
+    the latest run, with the last appended record winning among equal timestamps, and notes
+    when `student.py` has changed since that run. The form reads only the learner's file and
+    the batch's answer-hiding settings. The demo courses have no `hide_answers` batch, so
+    `docs/images/` stays current.
 - An "Open folder" button next to it (owner, 2026-11-05) on course, batch and exercise pages
   shows the folder in Finder or Explorer. Only paths inside the workspace, and never a way
   into `solutions/`: a batch's button opens its `exercises/`, not the batch folder beside
@@ -417,7 +496,8 @@ late; the adaptive review screens can be built with it.
   - Measured on the private test course with GLM-5.3-Flash (free): 20 lectures, 80k tokens
     in and 13.5k out, 276 points (65 gap-code, 46 gap-tracing, 3 gap-design, 145 concept,
     17 n/a), none dropped, a page or two uncovered in 5 lectures. Its PDFs have no slide
-    footers, so its ranges are PDF pages; generation sends such a lecture whole anyway.
+    footers, so its ranges are PDF pages; generation sent such a lecture whole (until
+    2026-11-18: generation.md, the "p.12-p.13" paragraph).
     Using the draft is the owner's click. Checked by a click in Chrome on a scratch course:
     use, then add a second lecture after a hand-written line, which stayed.
   - coverage as data (owner, 2026-11-09 the idea, 2026-11-10 "do it now, it is the same

@@ -2,7 +2,7 @@
 
 import json
 
-from tutor.attempt_records import Tally, write_attempt
+from tutor.attempt_records import Tally, attempt_result, write_attempt
 from tutor.config import Workspace
 
 
@@ -31,3 +31,14 @@ def test_timeout_retains_observed_failure_and_records_why_it_stopped(tmp_path):
     assert line["stop_reason"] == "timeout" and line["selection"] == "example"
     stored = json.loads((ws.attempts_dir / "attempts.jsonl").read_text(encoding="utf-8"))
     assert stored == line
+
+
+def test_legacy_filtered_pass_does_not_count_as_full_coverage(tmp_path):
+    legacy = {"result": "passed", "selection": "example"}
+    assert attempt_result(legacy) == "incomplete"
+    assert attempt_result({"result": "passed"}) == "passed"
+
+    # A newly recorded filter which matched every test is a known complete run.
+    ws = Workspace(tmp_path, "demo", {}, tmp_path / "lectures")
+    full = write_attempt(ws, "b", "e", Tally(passed=1), 0.1, selection="example")
+    assert full["partial"] is False and attempt_result(full) == "passed"

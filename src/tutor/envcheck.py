@@ -72,13 +72,19 @@ def requires_problems(requires: Mapping[str, str], *, allow_bounds: bool = False
                     raise ValueError
                 package_bounds.numeric_specifier(version)
             except ValueError:
-                # python, java, hadoop and gcc take a prefix only; a pip package also a bound.
+                # python, java, hadoop, gcc and gxx take a prefix only; a pip package also a
+                # bound.
                 bound = allow_bounds and name not in NOT_PIP
                 other = ' or a numeric package bound such as ">=1,<2"' if bound else ""
                 problems.append(f"[requires] {name} = {version!r}: use a version prefix such as "
                                 f'"3.5"{other}')
     problems += [f"[requires] has {name} but no java, and {name} needs a JVM"
                  for name in NEEDS_JAVA if name in requires and "java" not in requires]
+    # gcc and g++ come from one Debian release in the test image, so they share a major.
+    gcc, gxx = requires.get("gcc"), requires.get("gxx")
+    if gcc and gxx and gcc.split(".")[0] != gxx.split(".")[0]:
+        problems.append(f"[requires] gcc = {gcc!r} with gxx = {gxx!r}: the test image has one "
+                        "version of both; give them the same major version")
     # A package version known not to work on the course's Python (tutor.compat).
     if VERSION.match(requires.get("python", "")):
         problems += compat.conflicts(requires, requires["python"])
@@ -125,8 +131,8 @@ def check_workspace(ws: Workspace, *, run: Callable | None = None) -> list[Check
     results = [_check(name, required, ws, run) for name, required in effective.items()]
     if sys.platform == "win32" and ({"pyspark", "hadoop"} & set(effective)):
         results.append(check_winutils(os.environ.get("HADOOP_HOME"), os.environ.get("PATH", "")))
-    # A language not supported yet, or a malformed [languages.c], fails here like a missing
-    # requirement, so the command line and the GUI both say so.
+    # A language not supported yet, or a malformed [languages.c] or [languages.cpp], fails
+    # here like a missing requirement, so the command line and the GUI both say so.
     results += [CheckResult("languages", "supported", None, problem)
                 for problem in languages.problems({"languages": ws.languages})]
     # Known version conflicts on the Python running this (tutor.compat): a companion that
@@ -223,6 +229,12 @@ def _check(name: str, required: str, ws: Workspace, run: Callable) -> CheckResul
             f"install gcc {required}; C exercises are validated in the course's container, "
             "where it is, and a learner's own runs here compile with this machine's `cc`",
         )
+    if name == "gxx":
+        return CheckResult(
+            name, required, _gcc_version(run, "g++"),
+            f"install g++ {required}; C++ exercises are validated in the course's container, "
+            "where it is, and a learner's own runs here compile with this machine's `c++`",
+        )
     try:
         found = metadata.version(name)
     except metadata.PackageNotFoundError:
@@ -250,16 +262,17 @@ def _java_version(run: Callable | None = None) -> str | None:
     return parse_java_version(proc.stderr + proc.stdout)
 
 
-def _gcc_version(run: Callable | None = None) -> str | None:
-    """`gcc`'s version, e.g. "12.2.0"; "clang-21.0.0" where `gcc` is clang (macOS), which
-    then does not match a gcc version; None when there is none."""
+def _gcc_version(run: Callable | None = None, command: str = "gcc") -> str | None:
+    """`gcc`'s version (or `g++`'s, given as `command`), e.g. "12.2.0"; "clang-21.0.0" where
+    the command is clang (macOS), which then does not match a gcc version; None when there
+    is none."""
     run = subprocess.run if run is None else run
     try:
-        first = run(["gcc", "--version"], capture_output=True, text=True,
+        first = run([command, "--version"], capture_output=True, text=True,
                                timeout=10).stdout.splitlines()[:1]
         # -dumpfullversion: gcc 7 and later print the whole version; clang does not know it.
         flag = "-dumpversion" if first and "clang" in first[0] else "-dumpfullversion"
-        version = run(["gcc", flag], capture_output=True, text=True,
+        version = run([command, flag], capture_output=True, text=True,
                                  timeout=10).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return None

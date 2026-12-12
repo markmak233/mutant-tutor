@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C++ workshop, week 1: streams, strings, references</title>
+<style>
+body { max-width: 46em; margin: 2em auto; padding: 0 1em; font-family: sans-serif; line-height: 1.5; }
+pre { background: #f3f3f3; padding: 0.6em 0.8em; overflow-x: auto; }
+pre.output, pre.input { background: none; border-left: 3px solid #999; }
+pre.output::before, pre.input::before { display: block; font-family: sans-serif; font-size: 0.8em; color: #666; }
+pre.output::before { content: "Output"; }
+pre.input::before { content: "Input"; }
+pre.output.stderr::before { content: "Error output, exit status 1"; }
+</style>
+</head>
+<body>
+<main>
+<h1>C++ workshop, week 1: streams, strings, references</h1>
+
+<h2>A first program</h2>
+<p>In these notes, each complete program is followed by what it prints. When a program reads input,
+the input is shown first. A piece of code without <code>main</code> is a fragment: it shows one
+point and is not a whole program. The notes assume you have written small C programs: variables,
+<code>if</code>, loops and functions work in C++ as they do in C.</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+    std::cout &lt;&lt; "Hello, trail!\n";
+    return 0;
+}</code></pre>
+<pre class="output">Hello, trail!</pre>
+<ul>
+<li><code>#include &lt;iostream&gt;</code> brings in the standard streams. <code>std::cout</code> is
+standard output, and <code>&lt;&lt;</code> sends a value to it.</li>
+<li>Names of the standard library live in the namespace <code>std</code>, so they are written
+<code>std::cout</code>, <code>std::string</code>. These notes always write the <code>std::</code>
+prefix.</li>
+<li>There is no format string. <code>&lt;&lt;</code> looks at the type of each value and prints it
+the right way, and several <code>&lt;&lt;</code> can be chained in one statement.</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+    int climb = 640;
+    double distance = 12.5;
+    char grade = 'B';
+    bool open = true;
+    std::cout &lt;&lt; climb &lt;&lt; " m, " &lt;&lt; distance &lt;&lt; " km, grade " &lt;&lt; grade &lt;&lt; "\n";
+    std::cout &lt;&lt; open &lt;&lt; " " &lt;&lt; (climb &gt; 800) &lt;&lt; "\n";
+    std::cout &lt;&lt; 7 / 2 &lt;&lt; " " &lt;&lt; 7 / 2.0 &lt;&lt; "\n";
+    return 0;
+}</code></pre>
+<pre class="output">640 m, 12.5 km, grade B
+1 0
+3 3.5</pre>
+<p><code>bool</code> is a type of its own with the values <code>true</code> and <code>false</code>;
+<code>&lt;&lt;</code> prints them as 1 and 0. Dividing two <code>int</code> values still drops the
+fractional part. Compile and run a program in a terminal:</p>
+<pre><code class="language-sh">g++ -Wall -std=c++17 -o hello hello.cpp
+./hello</code></pre>
+<p><code>-Wall</code> turns on the usual warnings and <code>-std=c++17</code> chooses the version of
+the language. Treat every warning as a mistake to fix.</p>
+<h2>Reading input</h2>
+<p><code>std::cin</code> is standard input, and <code>&gt;&gt;</code> reads one value into a
+variable, skipping spaces and line breaks before it. The type of the variable decides what is read.
+Used as a condition, <code>std::cin &gt;&gt; km</code> is true when a value was read, so the loop
+below ends when the input does, or at the first thing that is not a number.</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+    int km;
+    int total = 0;
+    int count = 0;
+    while (std::cin &gt;&gt; km) {
+        total += km;
+        count++;
+    }
+    if (count == 0) {
+        std::cout &lt;&lt; "no trips\n";
+        return 0;
+    }
+    std::cout &lt;&lt; count &lt;&lt; " trips, " &lt;&lt; total &lt;&lt; " km, average "
+              &lt;&lt; static_cast&lt;double&gt;(total) / count &lt;&lt; "\n";
+    return 0;
+}</code></pre>
+<pre class="input">12 7
+6</pre>
+<pre class="output">3 trips, 25 km, average 8.33333</pre>
+<ul>
+<li><code>static_cast&lt;double&gt;(total)</code> converts the value before the division. It is the
+C++ way to write the cast <code>(double)total</code>, and it is easier to find in a program.</li>
+<li>A <code>double</code> is printed with up to six significant digits unless the program asks for
+another format (see "Formatting output" below).</li>
+<li>The empty input is handled before the division: dividing by a count of 0 is an error.</li>
+</ul>
+<h2>Strings</h2>
+<p><code>std::string</code>, from <code>&lt;string&gt;</code>, holds text. Unlike a C array of
+characters it knows its own length, grows when text is added, and is compared with <code>==</code>
+and <code>&lt;</code>.</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+int main() {
+    std::string name = "ridge";
+    std::string full = name + " loop";
+    std::cout &lt;&lt; full &lt;&lt; " " &lt;&lt; full.size() &lt;&lt; "\n";
+    std::cout &lt;&lt; full[0] &lt;&lt; " " &lt;&lt; full.substr(6, 4) &lt;&lt; "\n";
+    std::cout &lt;&lt; (name == "ridge") &lt;&lt; " " &lt;&lt; (name &lt; "river") &lt;&lt; "\n";
+    full[0] = 'R';
+    full += "!";
+    std::cout &lt;&lt; full &lt;&lt; "\n";
+    std::cout &lt;&lt; full.find("loop") &lt;&lt; " " &lt;&lt; (full.find("lake") == std::string::npos) &lt;&lt; "\n";
+    return 0;
+}</code></pre>
+<pre class="output">ridge loop 10
+r loop
+1 1
+Ridge loop!
+6 1</pre>
+<ul>
+<li><code>+</code> joins two strings into a new one, and <code>+=</code> adds to the end of a
+string.</li>
+<li><code>size()</code> is the number of characters. Positions start at 0, so the last character is
+at <code>size() - 1</code>.</li>
+<li><code>substr(6, 4)</code> is the piece that starts at position 6 and is 4 characters long.</li>
+<li><code>&lt;</code> compares in dictionary order by character code: "ridge" comes before "river"
+because 'd' comes before 'v'. Upper-case letters come before lower-case ones.</li>
+<li><code>find</code> gives the position where a piece of text first starts, or the special value
+<code>std::string::npos</code> when it is not there.</li>
+</ul>
+<h2>Words and lines</h2>
+<p><code>std::cin &gt;&gt; word</code> reads one word: it skips spaces and line breaks, then stops
+at the next one. <code>std::getline(std::cin, line)</code> reads a whole line, spaces included,
+without the line break at its end. Both are true as a condition when something was read.</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+int main() {
+    int count;
+    std::cin &gt;&gt; count;
+    std::string line;
+    std::getline(std::cin, line);
+    for (int i = 0; i &lt; count; i++) {
+        std::getline(std::cin, line);
+        std::cout &lt;&lt; i + 1 &lt;&lt; ": [" &lt;&lt; line &lt;&lt; "] " &lt;&lt; line.size() &lt;&lt; "\n";
+    }
+    std::string word;
+    while (std::cin &gt;&gt; word) {
+        std::cout &lt;&lt; word &lt;&lt; "\n";
+    }
+    return 0;
+}</code></pre>
+<pre class="input">2
+ridge loop
+lake path
+north  east
+west</pre>
+<pre class="output">1: [ridge loop] 10
+2: [lake path] 9
+north
+east
+west</pre>
+<p>The first <code>std::getline</code> is there for a reason. <code>std::cin &gt;&gt; count</code>
+reads the 2 and stops before the line break that follows it. The next <code>std::getline</code>
+reads up to that line break: an empty line. Without that extra call, the loop's first line would be
+the empty one, and "lake path" would be left for the word loop.</p>
+<h2>References</h2>
+<p>A function's arguments are passed by value, as in C: the function gets a copy. A parameter
+declared with <code>&amp;</code> after its type is a reference: another name for the caller's
+variable, so the function can change it. The call looks the same; no address is taken and no
+<code>*</code> is written.</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+void add_break(int minutes) {
+    minutes += 15;
+}
+
+void add_break_to(int&amp; minutes) {
+    minutes += 15;
+}
+
+void swap_values(int&amp; a, int&amp; b) {
+    int old = a;
+    a = b;
+    b = old;
+}
+
+int main() {
+    int minutes = 90;
+    add_break(minutes);
+    std::cout &lt;&lt; minutes &lt;&lt; "\n";
+    add_break_to(minutes);
+    std::cout &lt;&lt; minutes &lt;&lt; "\n";
+
+    int low = 7;
+    int high = 3;
+    swap_values(low, high);
+    std::cout &lt;&lt; low &lt;&lt; " " &lt;&lt; high &lt;&lt; "\n";
+
+    int&amp; alias = low;
+    alias = 100;
+    std::cout &lt;&lt; low &lt;&lt; "\n";
+    return 0;
+}</code></pre>
+<pre class="output">90
+105
+3 7
+100</pre>
+<ul>
+<li>A reference must be given a variable when it is declared, and it names that variable for good:
+<code>alias = 100</code> assigns to <code>low</code>, it does not make <code>alias</code> name
+something else.</li>
+<li>There is no null reference. A function that takes <code>int&amp;</code> always gets a real
+variable, so it has nothing to test.</li>
+</ul>
+<h2>const and const references</h2>
+<p><code>const</code> says a value does not change after it is set; the compiler refuses code that
+tries. Passing a string by value copies all its characters. A <code>const std::string&amp;</code>
+parameter avoids the copy and promises not to change the caller's string: it is the usual way to
+pass a string, or anything large, that a function only reads.</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+int count_char(const std::string&amp; text, char wanted) {
+    int count = 0;
+    for (char c : text) {
+        if (c == wanted) {
+            count++;
+        }
+    }
+    return count;
+}
+
+int main() {
+    const int limit = 800;
+    const std::string name = "mossy creek crossing";
+    std::cout &lt;&lt; count_char(name, 's') &lt;&lt; " " &lt;&lt; count_char("ridge", 'z') &lt;&lt; "\n";
+    std::cout &lt;&lt; limit &lt;&lt; "\n";
+    return 0;
+}</code></pre>
+<pre class="output">4 0
+800</pre>
+<ul>
+<li><code>for (char c : text)</code> runs the body once for each character of the string, in order
+(week 2 uses the same loop on vectors).</li>
+<li>A <code>const</code> reference also accepts a value that is not a variable, such as the text
+<code>"ridge"</code>. A plain <code>std::string&amp;</code> parameter would not.</li>
+</ul>
+<p>These two lines do not compile:</p>
+<pre><code class="language-cpp fragment">limit = 900;            // error: limit is const
+text[0] = 'M';          // error inside count_char: text is a const reference</code></pre>
+<h2>Formatting output</h2>
+<p><code>&lt;iomanip&gt;</code> has manipulators: values sent to the stream that change how what
+follows is printed.</p>
+<pre><code class="language-cpp">#include &lt;iomanip&gt;
+#include &lt;iostream&gt;
+
+int main() {
+    double pace = 25.0 / 3;
+    std::cout &lt;&lt; pace &lt;&lt; "\n";
+    std::cout &lt;&lt; std::fixed &lt;&lt; std::setprecision(2) &lt;&lt; pace &lt;&lt; "\n";
+    std::cout &lt;&lt; 2.5 &lt;&lt; "\n";
+    std::cout &lt;&lt; std::setw(8) &lt;&lt; "ridge" &lt;&lt; "|" &lt;&lt; std::setw(4) &lt;&lt; 7 &lt;&lt; "|\n";
+    std::cout &lt;&lt; std::left &lt;&lt; std::setw(8) &lt;&lt; "ridge" &lt;&lt; "|"
+              &lt;&lt; std::right &lt;&lt; std::setw(4) &lt;&lt; 7 &lt;&lt; "|\n";
+    return 0;
+}</code></pre>
+<pre class="output">8.33333
+8.33
+2.50
+   ridge|   7|
+ridge   |   7|</pre>
+<ul>
+<li><code>std::fixed</code> with <code>std::setprecision(2)</code> prints every <code>double</code>
+after it with two decimals. They stay in force until changed: 2.5 is printed as 2.50.</li>
+<li><code>std::setw(8)</code> makes the next value at least 8 characters wide, padded with spaces.
+It applies to one value only and must be repeated.</li>
+<li><code>std::left</code> and <code>std::right</code> choose the side the value sits on; they stay
+in force.</li>
+</ul>
+<h2>Common mistakes</h2>
+<p><strong>Integer division where a fraction was meant.</strong> Both operands are <code>int</code>,
+so the division drops the fraction before the result is stored in a <code>double</code>:</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+    int total = 7;
+    int count = 2;
+    double wrong = total / count;
+    double right = static_cast&lt;double&gt;(total) / count;
+    std::cout &lt;&lt; wrong &lt;&lt; " " &lt;&lt; right &lt;&lt; "\n";
+    return 0;
+}</code></pre>
+<pre class="output">3 3.5</pre>
+<p><strong>`std::getline` straight after `&gt;&gt;`.</strong> It reads the rest of the line the
+number was on, usually nothing:</p>
+<pre><code class="language-cpp fragment">std::cin &gt;&gt; count;
+std::getline(std::cin, name);       // wrong: name is "", the line break after count</code></pre>
+<p><strong>A position past the end of a string.</strong> The last character of <code>name</code> is
+at <code>name.size() - 1</code>. Reading <code>name[name.size() + 1]</code> is an error the compiler
+does not report; <code>name.at(i)</code> checks the position and stops the program when it is out of
+range.</p>
+<p><strong>Returning a reference to a local variable.</strong> The variable is gone when the
+function returns, and the reference names nothing:</p>
+<pre><code class="language-cpp fragment">std::string&amp; label(int climb) {
+    std::string text = "climb " + std::to_string(climb);
+    return text;                    // wrong: return std::string, by value
+}</code></pre>
+<p><strong>A parameter by value where a reference was meant.</strong> The function changes its copy
+and the caller sees nothing, as <code>add_break</code> above. When a function must change its
+argument, the parameter needs <code>&amp;</code>.</p>
+</main>
+</body>
+</html>

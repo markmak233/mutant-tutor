@@ -9,8 +9,9 @@ from flask import Flask, abort, redirect, render_template, request, url_for
 
 from tutor.gui import courses, environment, generation, plan_items, plan_selection, tasks
 from tutor.gui.i18n import N_
+from tutor.gui.i18n import gettext_ as _
 from tutor.gui.routes.common import (
-    C_NEEDS_CONTAINER,
+    NEEDS_CONTAINER,
     NOTICES,
     act,
     course_or_404,
@@ -30,7 +31,8 @@ def new_batch_page(course: courses.Course, values: dict, problems: list[str], co
                            values=shown, problems=problems,
                            models=generation.models(course),
                            running=tasks.running(course.workspace.root),
-                           c_blocked=environment.c_without_container(course)), code
+                           # The compiled language that stops a batch here, or None.
+                           blocked=environment.compiled_without_container(course)), code
 
 
 def plan_or_404(name: str, label: str) -> tuple[courses.Course, generation.PlanView]:
@@ -87,10 +89,11 @@ def register(app: Flask) -> None:
         """`plan`: the plan model proposes the batch, and the command pauses for the owner."""
         course = course_or_404(name)
         form = request.form
-        if environment.c_without_container(course):
-            # Every draft would fail rule `safe` (C runs only in a container), so nothing
-            # starts; `tutor.graph` stops there too, before any model is asked.
-            return new_batch_page(course, {}, [C_NEEDS_CONTAINER], 409)
+        if language := environment.compiled_without_container(course):
+            # Every draft would fail rule `safe` (C and C++ run only in a container), so
+            # nothing starts; `tutor.graph` stops there too, before any model is asked.
+            return new_batch_page(
+                course, {}, [_(NEEDS_CONTAINER) % {"language": language.title}], 409)
         values = {"label": form.get("label", ""), "lectures": form.getlist("lecture"),
                   "mode": form.get("mode", ""), "how": form.get("how", ""),
                   "count": form.get("count", ""), "max_count": form.get("max_count", ""),

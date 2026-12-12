@@ -309,6 +309,11 @@ The phases in order, the backlog and what is deferred. Part of the design record
    6. **Done 2026-11-03, smaller (owner):** the whole lecture, the labelled slice and the three
       real routes on the same 12 items. None beats the whole lecture.
    7. **Done 2026-11-03.** The whole lecture stays; README results.
+   8. **Done 2026-11-17 (owner), measured outside the pipeline:** an exercise with two or three
+      sources, six kinds of context on the same 12 items, and a sample exam as the test set. The
+      labelled pages with their neighbours and an outline do as well as whole lectures; a
+      question of unknown source goes through the plan step, not a search (see "RAG",
+      "Exercises that draw on several lectures").
 5. **Done 2026-11-05, light version (owner):** `tutor.eval` reports from the existing records, with
    no model calls, and the README's results; the [5] items of "LLM engineering candidates" are
    reviewed there. The full model comparison was not run.
@@ -380,7 +385,12 @@ The phases in order, the backlog and what is deferred. Part of the design record
       with a current recipe pointer and drift/staleness checks. Environment step 4 shows
       build time and actual course-venv/image differences inline, with metadata-only refresh
       and a link to full history; legacy base provenance stays unknown. A build snapshot is
-      not a permanent base pin. Browser acceptance is pending.
+      not a permanent base pin. Accepted in a browser 2026-11-17 (owner, on a C course with an
+      image, the server restarted first): the fragment loads after the page; a current record
+      with its build and record times on this machine's clock; the differences table (the
+      host's `gcc` is reported as the clang it is); Refresh ran as a task three times and
+      the recorded time followed; the history page; and no record block for a course that
+      tests on this machine.
    Then packaging and release (see "Deferred", "Packaging and release"), with `tutor doctor`
    (checks the tool, that Docker runs, the course's image, then validates one example in the
    course's runner as a smoke test, and says what to do next for each failure) and a fresh
@@ -408,9 +418,15 @@ The phases in order, the backlog and what is deferred. Part of the design record
    Later, each when its trigger comes: a JDK instead of a JRE in the image (a course that
    compiles Java in it); a separate execution backend (a third runner such as Podman; until
    then the host or container switch in `execution.py` is enough); VS Code Dev Containers on
-   the course's image (debugging inside it); for C, a fixed regression set of plan items rerun
-   when its prompts change, and held-out solutions written by a model (after a second C batch
-   and the owner's own C solving).
+   the course's image (debugging inside it). For C, the two items once kept for after a
+   second C batch were taken earlier (owner, 2026-12-05/06; execution.md, "C"):
+   held-out solutions written by a model, and a fixed regression set of plan items
+   generated again when its prompts change (its baseline run is still to be made).
+   C++ (owner, 2026-12-06): designed against synthetic lectures, as no course of the
+   owner's teaches it; validation, generation and the learner's side are built and a
+   course can declare it (2026-12-07); its regression set ran twice with real models that
+   day (generation and the oracle; the judge's and the held-out writer's C++ prompts are
+   still unread by one; execution.md, "Languages in the plan").
 
 ## Backlog (decided, not scheduled)
 
@@ -423,11 +439,19 @@ design is, and share the Hadoop counters). Since 2026-11-02 2b and C2 wait until
 learner's code, so reaching the learner would go through `tutor.hint`; and the Hadoop counters
 cannot run on native Windows.
 
-- Batch API for whole-batch generation, once a cloud provider is used (see the [3] review in
-  "LLM engineering candidates").
 - A local model as one more arm, if a full model comparison is ever run (see the [5] items in
   "LLM engineering candidates").
 
+- Plan items with several sources (owner, 2026-11-17; measured, see "RAG"): a review item names
+  up to three sources (lecture, slides, point) and generation sends each source's labelled
+  pages, two pages either side, and the lecture's page titles. Touches the plan item
+  (`graph/state.py`; a schema of its own for review, so learn's prompts and pins stay byte for
+  byte), the review plan and generate prompts (new inputs: measure, then pin), the context
+  step, the cache gate (items grouped by their shared prefix), coverage marks (one per
+  source) and the plan page. Found on the way, each a prompt change to make with a
+  measurement: the owner prefers a skeleton that marks what to write with TODO, and a
+  reference worked in fine steps, and generation gives both only some of the time; the
+  teaching judge passed every exercise of a review batch, so it says nothing there.
 - C1 value-order check: done 2026-10-30, see rule 5 in "Exercise validation".
 - C2 algorithm-quality warnings (see "Correctness vs algorithm quality"), later Hadoop
   counters (map output records, combine input / output) to report how much a combiner cut.

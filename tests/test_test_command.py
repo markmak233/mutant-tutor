@@ -127,3 +127,66 @@ def test_invalid_deadlines_are_rejected(tmp_path, timeout):
     with pytest.raises(SystemExit) as error:
         main([str(tmp_path), "--timeout", timeout])
     assert error.value.code == 2
+
+
+# --- a compiled exercise: student.c or student.cpp ----------------------------------------
+
+
+def compiled_course(tmp_path, student: str, languages: str = ""):
+    """The course above with a compiled student file in place of student.py."""
+    exercise = course(tmp_path)
+    (exercise / "student.py").unlink()
+    (exercise / student).write_text("int main() { return 0; }\n", encoding="utf-8", newline="\n")
+    marker = tmp_path / "workspace.toml"
+    marker.write_text(marker.read_text(encoding="utf-8") + languages, encoding="utf-8")
+    return exercise
+
+
+def flags_seen(seen: dict):
+    """A runner stand-in that keeps what it was given and reports one failed test (a
+    failed attempt keeps a snapshot of the code, under the student file's suffix)."""
+    def run(files, timeout, env, *, learner, on_output):
+        seen.update(env=env, student=learner.student_file, names=sorted(files))
+        return RunResult(Outcome.FAILED, 1, 0.1, "", learner=LearnerData(
+            files[learner.student_file].read_bytes(), "." + learner.student_file.split(".")[1],
+            AttemptEvents(Tally(failed=1, first_error="test_it: wrong"), 1)))
+    return run
+
+
+@pytest.mark.parametrize(("student", "table", "flags"), [
+    ("student.c", '[languages.c]\n', '["-std=c11", "-Wall"]'),
+    ("student.c", '[languages.c]\nflags = ["-std=c99"]\n', '["-std=c99"]'),
+    ("student.cpp", '[languages.cpp]\n', '["-std=c++17", "-Wall"]'),
+    # Each language reads its own table: C's flags are not a C++ exercise's.
+    ("student.cpp", '[languages.c]\nflags = ["-std=c99"]\n[languages.cpp]\nflags = '
+     '["-Wall", "-std=c++20"]\n', '["-Wall", "-std=c++20"]'),
+])
+def test_a_compiled_exercise_runs_with_its_languages_flags(tmp_path, student, table, flags):
+    exercise = compiled_course(tmp_path, student, table)
+    seen = {}
+
+    assert main([str(exercise)], run_tests=flags_seen(seen)) == 1
+    assert seen["student"] == student and seen["env"]["TUTOR_C_FLAGS"] == flags
+    [line] = lines(tmp_path)
+    assert line["result"] == "failed" and line["code"].endswith("." + student.split(".")[1])
+    assert (tmp_path / "attempts" / line["code"]).read_bytes() == (exercise / student).read_bytes()
+
+
+@pytest.mark.parametrize(("student", "says"), [
+    ("student.c", "C practice requires [languages.c] in workspace.toml"),
+    ("student.cpp", "C++ practice requires [languages.cpp] in workspace.toml"),
+])
+def test_a_compiled_exercise_needs_its_language_declared(tmp_path, capsys, student, says):
+    exercise = compiled_course(tmp_path, student)
+
+    assert main([str(exercise)], run_tests=flags_seen({})) != 0
+    assert says in capsys.readouterr().err
+
+
+def test_two_student_files_are_refused_and_the_message_names_every_kind(tmp_path, capsys):
+    exercise = compiled_course(tmp_path, "student.cpp", "[languages.cpp]\n")
+    (exercise / "student.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+
+    assert main([str(exercise)], run_tests=flags_seen({})) != 0
+    assert ("need test_student.py and exactly one of student.py, student.c, student.cpp"
+            in capsys.readouterr().err)

@@ -13,13 +13,14 @@ recorded. One line per exercise per run, e.g.
      "partitions": 2, "duration_s": 6.1}
 
 "result" is "error", "failed", "interrupted" (Ctrl+C before the run finished),
-"incomplete" (a test was skipped) or "passed": only a run where every test ran and passed.
+"incomplete" (a test was skipped or filtered out) or "passed": every test ran and passed.
 
 A failed or errored run also keeps a copy of the student file it tested (student.py, or
 student.c in a C exercise), under attempts/code/<batch>/<exercise>/<hash>.py (.c) (one copy
 per distinct content), named in the line's "code" field: the owner's real mistakes,
 replayable as wrong solutions that an exercise's tests must catch (the held-out set,
-roadmap 3b).
+roadmap 3b). Before pytest collects an exercise, the plugin reads its student file once
+for the snapshot and the code hash. An IDE save during the run cannot change those bytes.
 
 The held-out checks, the hint command and the evaluation report read the file; it is also
 kept for choosing review batches later. After a run is recorded the workspace's private report
@@ -35,9 +36,11 @@ import warnings
 from pathlib import Path
 
 from tutor import attempt_records
-from tutor.attempt_records import Tally, rebuild_report, short_error, write_attempt
+from tutor.answer_hiding import HIDE_ANSWERS_OPTION, exercise_folder
+from tutor.attempt_records import Tally, rebuild_report, short_error, test_name_of, write_attempt
 from tutor.attempt_transport import EXPORT_ENV, append_event
 from tutor.config import WORKSPACE_FILE, WorkspaceError, load_env, load_workspace
+from tutor.languages import student_path
 
 # Public filename retained for existing hint, held-out and evaluation readers.
 ATTEMPTS_FILE = attempt_records.ATTEMPTS_FILE
@@ -48,8 +51,16 @@ INTERRUPTED = 2  # pytest.ExitCode.INTERRUPTED, without importing pytest here
 _config = None
 _started = 0.0
 _tallies: dict[Path, Tally] = {}  # test file -> results
+_partial_files: set[Path] = set()  # deselected items or explicit node selection
+_sources: dict[Path, tuple[bytes | None, str]] = {}  # exercise -> pre-collection bytes and suffix
 _export = False  # export mode never resolves a workspace or loads its credentials
 _export_failed = False
+
+
+def pytest_addoption(parser):
+    """The isolated learner command supplies this option when the batch ini is absent."""
+    parser.addoption(HIDE_ANSWERS_OPTION, action="store_true", default=False,
+                     help="hide parameter values in hand-calculation test names")
 
 
 def pytest_configure(config):
@@ -57,9 +68,44 @@ def pytest_configure(config):
     global _config, _started, _export, _export_failed
     _config, _started = config, time.monotonic()
     _tallies.clear()
+    _partial_files.clear()
+    _sources.clear()
     _export, _export_failed = os.environ.get(EXPORT_ENV) == "1", False
+    # Keep pytest an optional dependency of callers that only import our bookkeeping.
+    from tutor import pytest_answer_hiding
+
+    config.pluginmanager.register(pytest_answer_hiding)
     if _export:
         _emit("start")
+    else:
+        # An explicit file::test path selects before pytest can report deselections.
+        for arg in config.args:
+            file, separator, _ = arg.partition("::")
+            if separator:
+                _partial_files.add((config.invocation_params.dir / file).resolve())
+
+
+def pytest_deselected(items):
+    """Remember intentional omissions without turning an empty selection into a run."""
+    if items and _export:
+        _emit("deselected")
+    else:
+        _partial_files.update(item.path.resolve() for item in items)
+
+
+def pytest_collectstart(collector):
+    """Read the student's source before the exercise's test module can import it."""
+    if _export:  # tutor test has already frozen the actual container input
+        return
+    folder = exercise_folder(collector.path)
+    if folder is None or folder in _sources:
+        return
+    source = student_path(folder)
+    try:
+        data = source.read_bytes()
+    except OSError:
+        data = None  # record the outcome even if this version of the source could not be read
+    _sources[folder] = data, source.suffix
 
 
 def pytest_collectreport(report):
@@ -104,17 +150,25 @@ def exercise_of(test_file: Path, workspace_root: Path) -> tuple[str, str] | None
 
 
 def _record(report, kind: str) -> None:
-    """Count one outcome against its test file, and keep the file's first error."""
+    """Count one outcome against its test file, keep per-test status and first error."""
     if _config is None:
         return
     test_file = _config.rootpath / report.nodeid.split("::")[0]
     tally = _tallies.setdefault(test_file, Tally())
     setattr(tally, kind, getattr(tally, kind) + 1)
-    if kind not in ("passed", "skipped") and tally.first_error is None:
-        tally.first_error = short_error(report)
+    name = test_name_of(report)
+    tally.record_test(name, kind)
+    error = None
+    if kind in ("failed", "errors"):
+        # Hand-calculation terminal reports are redacted, but the private attempt log
+        # retains the same first error. The redactor provides it before replacing text.
+        error = getattr(report, "_tutor_first_error", None) or short_error(report)
+        tally.first_error = tally.first_error or error
     if _export:
-        error = short_error(report) if kind in ("failed", "errors") else None
-        _emit("report", kind=kind, error=error)
+        fields = {"kind": kind, "error": error}
+        if name is not None:
+            fields["test"] = name
+        _emit("report", **fields)
 
 
 def _emit(event: str, **fields: object) -> None:
@@ -153,7 +207,8 @@ def _write(duration_s: float, interrupted: bool = False) -> None:
         return
     # Tests run from a workspace folder, so the repo's .env is loaded by path. An installed
     # tool has no such file; workspace_of finds its courses from the test files instead.
-    load_env(Path(__file__).resolve().parents[2] / ".env")
+    # Without the keys: this process ran the exercise's tests and calls no model.
+    load_env(Path(__file__).resolve().parents[2] / ".env", credentials=False)
     raw = os.environ.get("WORKSPACE_DIR")
     named = Path(raw).expanduser().resolve() if raw else None
     # Add test files up per course and exercise: pytest started higher up may run several
@@ -170,6 +225,15 @@ def _write(duration_s: float, interrupted: bool = False) -> None:
         total.errors += tally.errors
         total.skipped += tally.skipped
         total.first_error = total.first_error or tally.first_error
+        total.merge_tests(tally.tests)
+
+    # A filtered-out file can belong to an exercise that ran tests in another file.
+    for test_file in _partial_files:
+        root = workspace_of(test_file, named)
+        if root is not None:
+            total = by_course.get(root, {}).get(exercise_of(test_file, root))
+            if total is not None:
+                total.partial = True
 
     partitions = int(os.environ.get("TUTOR_PARTITIONS", "2"))
     for root, by_exercise in by_course.items():
@@ -182,6 +246,9 @@ def _write(duration_s: float, interrupted: bool = False) -> None:
             warnings.warn(f"attempt not recorded: {e}", stacklevel=1)
             continue
         for (batch, exercise), tally in by_exercise.items():
+            folder = workspace.batches_dir / batch / "exercises" / exercise
+            source, suffix = _sources.get(folder.resolve(), (None, ".py"))
             write_attempt(workspace, batch, exercise, tally, duration_s,
-                          interrupted=interrupted, partitions=partitions, rebuild=False)
+                          interrupted=interrupted, partitions=partitions, rebuild=False,
+                          source=source, suffix=suffix)
         rebuild_report(workspace)  # all exercise lines are durable before rebuilding once

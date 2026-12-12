@@ -98,7 +98,7 @@
 {# The course's languages (languages_page.languages_view, owner 2026-11-07): one list, Python
    first (the tests are pytest, so it cannot be removed), each row its [requires] version.
    Adding or removing a language is a button here; each language's own settings follow the
-   list, one part each (Python's packages and tools; _language_<key>.html for the others),
+   list, one part each (Python's packages and tools; _language_compiled.html for C or C++),
    so a later language adds a row in tutor.languages and a part, not a new layout. #}
 {% set ls = languages %}
 <h3>{{ _("Languages") }}</h3>
@@ -131,7 +131,8 @@
 {% else %}
 <p class="muted">{{ _("Not supported yet: %(names)s.", names=ls.not_yet | join(", ")) }}</p>
 {% endif %}
-{% if ls.hint %}{% set code_line %}<code>{{ ls.hint.line }}</code>{% endset %}<p class="muted">{% trans count=ls.hint.lines, n=ls.hint.count, lecture=ls.hint.lecture, page=ls.hint.page, line=code_line %}The lectures compile C: {{ n }} of {{ count }} compile line, e.g. {{ lecture }} {{ page }}: {{ line }}. Add C if the exercises should be in C.{% pluralize %}The lectures compile C: {{ n }} of {{ count }} compile lines, e.g. {{ lecture }} {{ page }}: {{ line }}. Add C if the exercises should be in C.{% endtrans %}</p>{% endif %}
+{# Why a language may be the course's: the lectures' own compile lines, one note a language. #}
+{% for lang, hint in ls.hints %}{% set code_line %}<code>{{ hint.line }}</code>{% endset %}<p class="muted">{% trans count=hint.lines, n=hint.count, lecture=hint.lecture, page=hint.page, line=code_line, name=lang.title %}The lectures compile {{ name }}: {{ n }} of {{ count }} compile line, e.g. {{ lecture }} {{ page }}: {{ line }}. Add {{ name }} if the exercises should be in {{ name }}.{% pluralize %}The lectures compile {{ name }}: {{ n }} of {{ count }} compile lines, e.g. {{ lecture }} {{ page }}: {{ line }}. Add {{ name }} if the exercises should be in {{ name }}.{% endtrans %}</p>{% endfor %}
 
 <h3>{{ _("Python: packages and tools") }}</h3>
 <form method="post" action="{{ url_for('save_requires', name=course.folder) }}" class="form">
@@ -144,7 +145,7 @@
     </tbody>
   </table>
   {% set code_35 %}<code>3.5</code>{% endset %}{% set code_cmp %}<code>&gt;=1,&lt;2</code>{% endset %}
-  {% set code_four %}<code>python</code>, <code>java</code>, <code>hadoop</code>, <code>gcc</code>{% endset %}
+  {% set code_four %}<code>python</code>, <code>java</code>, <code>hadoop</code>, <code>gcc</code>, <code>gxx</code>{% endset %}
   <p class="muted">{{ _("Use a version prefix, such as %(prefix)s for any 3.5.x, or a numeric comparison for a pip package, such as %(comparison)s. %(names)s accept prefixes only.", prefix=code_35, comparison=code_cmp, names=code_four) }}</p>
   <p class="muted">{{ _("\"Exercises may import\": the generated exercises may use the package, as the module named in its box ([safety] allow_imports); untick it and they may not. Without a tick they use only Python's core modules. Widening what exercise code may import is your call, package by package.") }}{% if others_allowed %} {{ _("Also allowed, though not in the list: %(names)s.", names=others_allowed | join(", ")) }}{% endif %}</p>
   <div class="actions">
@@ -180,7 +181,7 @@
 {% endif %}
 
 {# Each added language's own settings, after Python's. #}
-{% for row in ls.rows if row.removable %}{% include "_language_" ~ row.language.key ~ ".html" %}{% endfor %}
+{% for row in ls.rows if row.removable %}{% include "_language_compiled.html" %}{% endfor %}
 </section>
 
 <section class="step">
@@ -222,8 +223,8 @@
   <p class="muted">{{ _("For validation and generation; your own test runs in the IDE stay on this machine.") }} {% if runner %}{{ _("Now: %(runner)s.", runner=strong_runner) }}{% else %}{{ _("Now: not chosen (they run on this machine, with a warning).") }}{% endif %}</p>
   <label class="check"><input type="radio" name="runner" value="container"{% if runner == "container" %} checked{% endif %}>
     <strong>{{ _("In a container") }}</strong> <span class="muted">{{ _("every run in a fresh Docker container with no network and no access to your files; needs Docker and the test image of step 4") }}</span></label>
-  <label class="check"><input type="radio" name="runner" value="host"{% if runner == "host" %} checked{% endif %}{% if language.c %} disabled{% endif %}>
-    <strong>{{ _("On this machine") }}</strong> <span class="muted">{% if language.c %}{{ _("not for a C course: a static check cannot bound what C code does, so its tests run only in a container") }}{% else %}{{ _("no Docker needed, and step 4 is skipped") }}{% endif %}</span></label>
+  <label class="check"><input type="radio" name="runner" value="host"{% if runner == "host" %} checked{% endif %}{% if compiled %} disabled{% endif %}>
+    <strong>{{ _("On this machine") }}</strong> <span class="muted">{% if compiled %}{{ _("not for a %(language)s course: a static check cannot bound what %(language)s code does, so its tests run only in a container", language=compiled.title) }}{% else %}{{ _("no Docker needed, and step 4 is skipped") }}{% endif %}</span></label>
   <label class="check warn"><input type="checkbox" name="understood">
     {{ _("I understand that on this machine, code a model generated runs with my rights: it can read and change my files.") }}</label>
   <div class="actions"><button type="submit" class="primary">{{ _("Save") }}</button></div>
