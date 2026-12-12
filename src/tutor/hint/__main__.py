@@ -134,9 +134,9 @@ def hint_for(exercise_dir: Path, run_tests=run_pytest, say=print,
             note = f" (no model hint: {e})" if e.kind == "error" else ""
     more = "\nhints.md has three hints, each more specific than the last."
     if exercise_dir.parent.name == "exercises" and hides_answers(exercise_dir):
-        # A hand-calculation batch: the error's assertion is the expected number, so
-        # name the failing tests (each one a constant) and nothing they printed.
-        names = [name for name, _ in failure_blocks(result.output)]
+        # A hand-calculation batch: neither assertions nor parameter IDs are safe to
+        # display. Report each failing function once, even if several of its cases fail.
+        names = dict.fromkeys(name.partition("[")[0] for name, _ in failure_blocks(result.output))
         failing = ", ".join(names) if names else "see which with tutor test or pytest"
         return Hint("none", key, f"no known mistake matches{note}; the tests that fail: "
                     + failing + more)

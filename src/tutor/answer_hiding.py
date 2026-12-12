@@ -12,6 +12,8 @@ A run in a temporary copy (`tutor test`, `tutor.hint`) has neither file around i
 copy holds the exercise's own files only, and refuses any pytest configuration among
 them. Those commands ask here instead, and hide the answers themselves.
 
+Pytest also puts parameter values into default case IDs. Its attempts plugin uses the
+same batch detection for IDE runs, and an explicit option for the isolated learner run.
 Standard library only: `tutor test` must work without the generation extra.
 """
 
@@ -25,6 +27,15 @@ from pathlib import Path
 # The pytest option that leaves tracebacks out, the part of the batch's pytest.ini that
 # hides the answers. Its other options (-rN, -v) only shape the report.
 _NO_TRACEBACK = "--tb=no"
+HIDE_ANSWERS_OPTION = "--tutor-hide-answers"
+
+
+def exercise_folder(path: Path) -> Path | None:
+    """The enclosing batches/<batch>/exercises/<exercise> folder, if present."""
+    for folder in (path, *path.parents):
+        if folder.parent.name == "exercises" and folder.parent.parent.parent.name == "batches":
+            return folder
+    return None
 
 
 def batch_of(exercise_dir: Path) -> Path:

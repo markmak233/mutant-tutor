@@ -147,7 +147,8 @@ def register(app: Flask) -> None:
                                rating_points=ratings.POINTS,
                                remark_max=ratings.REMARK_MAX), status
 
-    def start_learner_tests(course, batch: str, row, folder, back: str):
+    def start_learner_tests(course, batch: str, row, folder, back: str, *,
+                            source_digest: str | None = None):
         """Start `tutor test <folder>` in the course image as a task, or bounce back with the
         reason it cannot run (a host course, Docker stopped, or a missing image)."""
         if environment.runner(course) != "container":
@@ -155,6 +156,9 @@ def register(app: Flask) -> None:
         if problem := courses.container_problem(course):
             return redirect(f"{back}?notice={problem}", code=303)
         command = [courses.task_python(course), "-m", "tutor", "test", str(folder)]
+        # A task queued by the answers form belongs to that save, even if it starts later.
+        if source_digest is not None:
+            command.extend(["--source-digest", source_digest])
         return start_task(course, f"Run my tests: {row.id}", [command],
                           meta={"kind": "learner-test", "batch": batch, "exercise": row.id})
 
@@ -165,7 +169,7 @@ def register(app: Flask) -> None:
         `after=test` on a container course, start the learner test task right after saving."""
         course, _, row, folder = exercise_or_404(name, batch, exercise)
         try:
-            problems = hand_answers.save_answers(
+            saved_digest, problems = hand_answers.save_answers(
                 folder, request.form.get("digest", ""), request.form)
         except FileNotFoundError:
             abort(404, N_("This exercise does not take hand-calculation answers."))
@@ -181,7 +185,7 @@ def register(app: Flask) -> None:
         if environment.runner(course) != "container":
             return redirect(f"{back}?notice=answers-saved-host", code=303)
         if request.form.get("after") == "test":
-            return start_learner_tests(course, batch, row, folder, back)
+            return start_learner_tests(course, batch, row, folder, back, source_digest=saved_digest)
         return redirect(f"{back}?notice=answers-saved", code=303)
 
     @app.post("/c/<name>/b/<batch>/e/<exercise>/rate")

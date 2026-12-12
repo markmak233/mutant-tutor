@@ -49,6 +49,16 @@ def test_call_pass_and_teardown_error_are_both_counted(tmp_path):
     assert result.exitstatus == 1
 
 
+def test_deselection_is_kept_with_selected_results(tmp_path):
+    path = report(tmp_path, {"event": "start"}, {"event": "deselected"},
+                  {"event": "report", "kind": "passed", "error": None, "test": "test_it"},
+                  {"event": "finish", "exitstatus": 0})
+    result = read_events(path)
+    assert result.tally.partial is True
+    assert result.tally.tests == {"test_it": "passed"}
+    assert result.exitstatus == 0
+
+
 @pytest.mark.parametrize("bad_name", ["", 123, "x" * 201])
 def test_malformed_test_names_are_rejected(tmp_path, bad_name):
     path = report(tmp_path, {"event": "start"},

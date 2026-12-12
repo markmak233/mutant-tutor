@@ -43,6 +43,13 @@ def _positive_seconds(raw: str) -> float:
     raise argparse.ArgumentTypeError("timeout must be a positive finite number of seconds")
 
 
+def _source_digest(raw: str) -> str:
+    """Validate the full SHA-256 passed by a queued save-and-test action."""
+    if len(raw) != 64 or any(char not in "0123456789abcdef" for char in raw):
+        raise argparse.ArgumentTypeError("source digest must be a lowercase SHA-256 hex string")
+    return raw
+
+
 def _course(exercise: Path):
     """Find the nearest workspace and require the exact student-facing batch layout."""
     for folder in (exercise, *exercise.parents):
@@ -124,6 +131,8 @@ def main(argv: list[str] | None = None, *, run_tests=None) -> int:
     verbosity.add_argument("-q", action="store_true", help="less verbose")
     parser.add_argument("--timeout", type=_positive_seconds, default=DEFAULT_TIMEOUT_S,
                         metavar="SECONDS", help="wall-clock limit (default: 300 seconds)")
+    parser.add_argument("--source-digest", type=_source_digest, metavar="SHA256",
+                        help="run only if the staged student file matches this SHA-256")
     args = parser.parse_args(argv)
     try:
         exercise = args.exercise.expanduser().resolve()
@@ -148,7 +157,7 @@ def main(argv: list[str] | None = None, *, run_tests=None) -> int:
         # name and result only, as the batch's pytest.ini does for an IDE run.
         hide = hides_answers(exercise)
         options = execution.LearnerOptions(student, args.selection, -1 if args.q else args.v,
-                                           hide_answers=hide)
+                                           hide_answers=hide, source_digest=args.source_digest)
         image = image_for(files.values())
         print(f"{workspace.course}: {identity[0]}/{identity[1]}; image {image}; "
               f"limit {args.timeout:g} s; temporary copy", flush=True)

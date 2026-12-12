@@ -259,6 +259,10 @@ themselves, so a cheap layer comes first and a stronger one later.
     when a course needs them. A container has no Mac GPU, so
     torch exercises run on the CPU. The Docker VM takes memory next to a local LLM. Windows and
     native Linux are not tested, and Windows stays on the host until they are. Podman is not tried.
+  - A learner can select tests with `-k` in either `pytest` or `tutor test`. If the selection
+    leaves out tests of an exercise, an otherwise passing attempt is recorded as `incomplete`.
+    The process still returns pytest's own exit status. Older successful `tutor test` attempts
+    with a logged selection but no coverage flag count as incomplete in the report.
 - Risk tiers for a course's modules (design for the generalization phase): pure
   computation (numpy, networkx) is low and runs on the host; file- or URL-capable libraries
   (pandas `read_csv` takes URLs, numpy `load` unpickles) are medium; system-level ones

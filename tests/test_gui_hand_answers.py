@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 
@@ -228,7 +230,9 @@ def test_save_and_run_my_tests_saves_first_and_starts_container_task(root, clien
     assert ok.headers["Location"] == "/c/demo-course/tasks/20261211-200000-abcdef/"
     title, (command,), meta = started[0]
     assert title == "Run my tests: q1"
-    assert command[1:] == ["-m", "tutor", "test", str(student.parent.resolve())]
+    saved_digest = hashlib.sha256(student.read_bytes()).hexdigest()
+    assert command[1:] == ["-m", "tutor", "test", str(student.parent.resolve()),
+                           "--source-digest", saved_digest]
     assert meta == {"kind": "learner-test", "batch": BATCH, "exercise": "q1"}
 
     # If Docker is stopped, saving still succeeds and the notice explains why nothing ran.
@@ -323,11 +327,11 @@ def test_per_constant_results_match_latest_run_and_flag_stale_edits(root, client
         f"/c/demo-course/b/{BATCH}/e/q1/", base_url=BASE).get_data(as_text=True)
     assert "has changed since then" in after_pass_edit
 
-    # If a still-newer run recorded no per-test map, older runs' per-test chips must not
-    # be displayed as the latest run.
+    # The later append wins even in the same second. With no per-test map in that run,
+    # the earlier run's chips must no longer be shown.
     with attempts_file.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps({
-            "time": "2026-12-11T20:15:00", "batch": BATCH, "exercise": "q1",
+            "time": "2026-12-11T20:10:00", "batch": BATCH, "exercise": "q1",
             "result": "failed", "passed": 0, "failed": 2,
         }) + "\n")
     newest_no_map = client.get(
@@ -360,9 +364,8 @@ def test_utf8_bom_and_coding_cookie_preserve_first_line_bytes(root, client):
     assert student.read_bytes() == '# coding: latin-1\nDELTA: "单位" = 12.5\n'.encode()
 
 
-def test_save_reads_student_py_once_and_rejects_corrupted_patch(root, client, monkeypatch):
-    """Saving parses the exact byte buffer verified against `digest` (one read only), and
-    `_verified_patch` rejects a misaligned splice even when it parses as valid Python."""
+def test_save_rechecks_source_and_rejects_corrupted_patch(root, client, monkeypatch):
+    """Read once for the patch and once before replacement, and reject misaligned spans."""
     student = root / "demo-course" / "batches" / BATCH / "exercises" / "q1" / "student.py"
     digest = hashlib.sha256(student.read_bytes()).hexdigest()
     reads = 0
@@ -378,10 +381,75 @@ def test_save_reads_student_py_once_and_rejects_corrupted_patch(root, client, mo
     response = post(client, f"/c/demo-course/b/{BATCH}/e/q1/answers",
                     {"digest": digest, "ans_TOTAL": "19", "ans_DELTA": "2"})
     assert response.status_code == 303
-    assert reads == 1
+    assert reads == 2
 
     # Direct check of the post-patch invariant against the syntactically valid `TOTAL5one`.
     raw = b"TOTAL = None\n"
     before = hand_answers._parse_raw(raw)
     assert before is not None
     assert not hand_answers._verified_patch(raw, before, b"TOTAL5one\n", {"TOTAL": b"5"})
+
+
+def test_edit_during_save_is_preserved(root, client, monkeypatch):
+    """An IDE save while the form's temp file is being prepared returns a conflict."""
+    student = root / "demo-course" / "batches" / BATCH / "exercises" / "q1" / "student.py"
+    initial = student.read_bytes()
+    changed = initial + b"# Edited in the IDE\r\n"
+    copy_mode = hand_answers.shutil.copymode
+
+    def edit_before_replace(source, destination):
+        student.write_bytes(changed)
+        copy_mode(source, destination)
+
+    monkeypatch.setattr(hand_answers.shutil, "copymode", edit_before_replace)
+    response = post(client, f"/c/demo-course/b/{BATCH}/e/q1/answers", {
+        "digest": hashlib.sha256(initial).hexdigest(), "ans_TOTAL": "19", "ans_DELTA": "2",
+    })
+    assert response.status_code == 409
+    assert student.read_bytes() == changed
+    assert not list(student.parent.glob(".student.py.*.tmp"))
+
+
+def test_two_tabs_cannot_both_save_the_same_version(root, monkeypatch):
+    """Both requests prepare a patch before either checks the file for replacement."""
+    exercise = root / "demo-course" / "batches" / BATCH / "exercises" / "q1"
+    student = exercise / "student.py"
+    digest = hashlib.sha256(student.read_bytes()).hexdigest()
+    ready = Barrier(2, timeout=5)
+    copy_mode = hand_answers.shutil.copymode
+
+    def sync_temp_files(source, destination):
+        copy_mode(source, destination)
+        ready.wait()
+
+    def save(answer):
+        try:
+            hand_answers.save_answers(exercise, digest, {"ans_TOTAL": answer, "ans_DELTA": "2"})
+        except hand_answers.SaveConflict:
+            return None
+        return answer
+
+    monkeypatch.setattr(hand_answers.shutil, "copymode", sync_temp_files)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(save, ("19", "27")))
+    assert results.count(None) == 1
+    winner = next(answer for answer in results if answer is not None)
+    assert f"TOTAL = {winner}  # fill in" in student.read_text(encoding="utf-8")
+
+
+def test_existing_large_integer_stays_read_only_and_can_be_saved_around(root, client):
+    """Valid Python integers outside the input limit cannot crash or block the form."""
+    student = root / "demo-course" / "batches" / BATCH / "exercises" / "q1" / "student.py"
+    large = "9" * 310
+    initial = f"TOTAL = None\nLARGE = {large}\n".encode()
+    student.write_bytes(initial)
+    path = f"/c/demo-course/b/{BATCH}/e/q1/"
+    response = client.get(path, base_url=BASE)
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    assert "edit in VS Code" in page and 'name="ans_LARGE"' not in page
+    saved = post(client, f"{path}answers", {
+        "digest": hashlib.sha256(initial).hexdigest(), "ans_TOTAL": "5",
+    })
+    assert saved.status_code == 303
+    assert student.read_bytes() == f"TOTAL = 5\nLARGE = {large}\n".encode()

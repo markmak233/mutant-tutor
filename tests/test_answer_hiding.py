@@ -8,9 +8,9 @@ Synthetic batches only; no Docker (the runner is a stand-in) and no model.
 import json
 
 import pytest
-from test_hint import batch
+from test_hint import TESTS, batch
 
-from tutor.answer_hiding import hides_answers
+from tutor.answer_hiding import HIDE_ANSWERS_OPTION, hides_answers
 from tutor.attempt_records import Tally
 from tutor.attempt_transport import AttemptEvents, LearnerData
 from tutor.execution import LearnerOptions, Outcome, RunResult
@@ -61,6 +61,7 @@ def test_run_json_hide_answers_marks_it_too(tmp_path, value, hidden):
 def test_hidden_learner_runs_leave_tracebacks_and_the_summary_out(verbosity, last):
     args = LearnerOptions("student.py", None, verbosity, hide_answers=True).arguments()
     assert "--tb=no" in args and "-rN" in args
+    assert HIDE_ANSWERS_OPTION in args and "--capture=fd" in args
     assert args[args.index("-rN") + 1:] == last
     # A code batch keeps pytest's tracebacks: they are its feedback.
     assert "--tb=no" not in LearnerOptions("student.py").arguments()
@@ -96,6 +97,11 @@ def test_a_hint_in_a_hand_calculation_batch_names_the_tests_not_the_values(tmp_p
     assert "== 6" in shown.text  # a code batch shows the first error
     exercise = batch(tmp_path / "b", only_example)
     (exercise.parent.parent / "pytest.ini").write_text(HIDING_INI, encoding="utf-8")
+    # Pytest puts the automatic ID `[6]` in the failure header before the traceback.
+    parametrized = TESTS.replace("def test_example():", (
+        '@pytest.mark.parametrize("expected", [6])\ndef test_example(expected):'))
+    (exercise / "test_student.py").write_text(
+        "import pytest\n" + parametrized.replace(" == 6", " == expected"), encoding="utf-8")
     hidden = hint_for(exercise, say=lambda _: None)
     assert hidden.layer == "none" and "test_example" in hidden.text
     assert "6" not in hidden.text.replace("test_example", "")

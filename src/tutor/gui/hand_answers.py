@@ -21,7 +21,7 @@ Safety and scope boundaries:
 - Saving requires the SHA-256 hex digest of `student.py` from when the form rendered,
   parses and patches that exact single byte snapshot (honouring any leading UTF-8 BOM),
   re-parses the patched bytes to verify every constant's value and read-only bytes before
-  touching disk, and writes a hidden sibling temporary file before replacing `student.py`.
+  touching disk, and checks the original bytes again immediately before replacing `student.py`.
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 
 from tutor.answer_hiding import hides_answers
 from tutor.attempt_records import KIND_RANK
@@ -52,6 +53,12 @@ _NUMBER_RE = re.compile(r"\A[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-
 _UTF8_BOM = b"\xef\xbb\xbf"
 # Bounds an input box's length so pasting huge digit runs cannot stall int conversion.
 _MAX_INPUT_LEN = 64
+# Bound conversion of existing integers too: Python can parse hex literals larger than
+# str(int) accepts. The form can edit only numbers whose written value fits its limit.
+_INTEGER_LIMIT = 10 ** _MAX_INPUT_LEN
+# The GUI runs one server per courses root. Serialize the final check and replace across
+# its request threads, while each request prepares and syncs its own temp file independently.
+_SAVE_LOCK = Lock()
 # How much of a read-only expression is shown next to its constant name on one line.
 _PREVIEW_CHARS = 60
 # Form field prefix so constant names like `digest` never collide with hidden fields.
@@ -153,6 +160,13 @@ class SaveConflict(Exception):
         self.status = status
 
 
+def _changed_file() -> SaveConflict:
+    """The same conflict message for an edit before a request or while it was saving."""
+    return SaveConflict(
+        _("Nothing was saved: student.py changed outside this page since it opened. "
+          "The current values from the file are shown below."))
+
+
 def _student_file(exercise_dir: Path) -> Path | None:
     """The exercise's plain student.py when its batch hides answers; None otherwise."""
     if not hides_answers(exercise_dir):
@@ -197,9 +211,11 @@ def _literal_number(node: ast.expr) -> int | float | None:
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
         sign = -1 if isinstance(node.op, ast.USub) else 1
         inner = node.operand
-    if (isinstance(inner, ast.Constant) and isinstance(inner.value, (int, float))
-            and not isinstance(inner.value, bool) and math.isfinite(inner.value)):
-        return sign * inner.value
+    if isinstance(inner, ast.Constant):
+        value = inner.value
+        # Integers are finite without conversion to float, which overflows on large values.
+        if type(value) is int or (type(value) is float and math.isfinite(value)):
+            return sign * value
     return None
 
 
@@ -252,14 +268,15 @@ def _parse_raw(raw: bytes) -> AnswerSheet | None:
             rows.append(ConstantRow(name, True, "", start, end))
             continue
         number = _literal_number(node)
-        if number is not None:
+        if number is not None and (isinstance(number, float) or abs(number) < _INTEGER_LIMIT):
             # Keep the learner's spelling (e.g. "0.50", "1e-4") when it already matches our
             # input grammar; normalize spellings with underscores ("1_000") so re-saving works.
             shown = (slice_text if (_NUMBER_RE.fullmatch(slice_text)
                                     and len(slice_text) <= _MAX_INPUT_LEN)
                      else _format_number(number))
-            rows.append(ConstantRow(name, True, shown, start, end))
-            continue
+            if len(shown) <= _MAX_INPUT_LEN:
+                rows.append(ConstantRow(name, True, shown, start, end))
+                continue
         rows.append(ConstantRow(name, False, _preview(slice_text), start, end))
     return AnswerSheet(digest=digest, rows=rows)
 
@@ -320,12 +337,12 @@ def _verified_patch(raw: bytes, before: AnswerSheet, updated: bytes,
 
 
 def save_answers(exercise_dir: Path, digest: str,
-                 form: Mapping[str, str]) -> list[str]:
+                 form: Mapping[str, str]) -> tuple[str | None, list[str]]:
     """Validate and atomically write the submitted constants into student.py.
 
-    Returns an empty list on success, or a list of per-field problem messages (HTTP 400,
-    file untouched). Raises SaveConflict (HTTP 409) when student.py changed since `digest`
-    or cannot be parsed/written, and FileNotFoundError when the exercise takes no sheet.
+    Returns the saved digest and no problems on success, or no digest and per-field messages
+    (HTTP 400, file untouched). Raises SaveConflict (HTTP 409) if the file changed or cannot
+    be parsed/written, and FileNotFoundError when the exercise takes no sheet.
     """
     path = _student_file(exercise_dir)
     if path is None:
@@ -335,10 +352,9 @@ def save_answers(exercise_dir: Path, digest: str,
     except OSError as e:
         raise SaveConflict(_("Nothing was saved: student.py could not be read.")) from e
     if hashlib.sha256(raw).hexdigest() != digest:
-        raise SaveConflict(
-            _("Nothing was saved: student.py changed outside this page since it opened. "
-              "The current values from the file are shown below."))
-    # Parse the exact `raw` bytes already verified against `digest` (never a second read).
+        raise _changed_file()
+    # Parse only the `raw` bytes verified against `digest`. The later re-read is solely
+    # to detect edits while this request was preparing the patch.
     sheet = _parse_raw(raw)
     if sheet is None or sheet.unreadable or not sheet.has_editable:
         raise SaveConflict(
@@ -362,7 +378,7 @@ def save_answers(exercise_dir: Path, digest: str,
         expected_bytes[row.name] = encoded
         replacements.append((row.start, row.end, encoded))
     if problems:
-        return problems
+        return None, problems
 
     # Stitch unchanged slices around the editable value spans in forward byte order.
     pieces: list[bytes] = []
@@ -374,16 +390,16 @@ def save_answers(exercise_dir: Path, digest: str,
     pieces.append(raw[cursor:])
     updated = b"".join(pieces)
     if updated == raw:
-        return []
+        return digest, []
     if not _verified_patch(raw, sheet, updated, expected_bytes):
         raise SaveConflict(_("Nothing was saved: the updated file failed a syntax check."))
-    _atomic_write(path, updated)
-    return []
+    _atomic_write(path, updated, raw)
+    # Use the bytes just written: another save may replace them before the task is queued.
+    return hashlib.sha256(updated).hexdigest(), []
 
 
-def _atomic_write(path: Path, data: bytes) -> None:
-    """Write `data` to a hidden sibling temp file, sync it, preserve `path`'s mode and
-    replace `path` atomically so an interrupted write never truncates student.py."""
+def _atomic_write(path: Path, data: bytes, original: bytes) -> None:
+    """Stage and sync `data`, then replace `path` atomically if it still holds `original`."""
     tmp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -397,7 +413,12 @@ def _atomic_write(path: Path, data: bytes) -> None:
             shutil.copymode(path, tmp_path)
         except OSError:
             pass
-        os.replace(tmp_path, path)
+        # Recheck after the slow temp-file work. The lock covers other GUI requests;
+        # outside editors do not share it, so keep their unchecked window to the rename.
+        with _SAVE_LOCK:
+            if path.is_symlink() or not path.is_file() or path.read_bytes() != original:
+                raise _changed_file()
+            os.replace(tmp_path, path)
         tmp_path = None
     except OSError as e:
         raise SaveConflict(

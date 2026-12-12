@@ -1,8 +1,8 @@
 """Shared attempt records for host pytest and the container learner command.
 
 Only the host writes attempts and code snapshots. The pytest hooks supply a Tally;
-container practice additionally supplies the exact source bytes staged before execution.
-Recording is bookkeeping: callers warn on errors without changing the test result.
+host pytest supplies the source read before collection and container practice supplies the
+exact source staged before execution. Callers warn on errors without changing the result.
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from datetime import datetime
 from pathlib import Path
 
 from tutor.config import Workspace
-from tutor.languages import student_path
 
 ATTEMPTS_FILE = "attempts.jsonl"
 CODE_DIR = "code"
@@ -44,6 +43,7 @@ class Tally:
     # Optional per-test outcome words (test short name -> passed/failed/errors/skipped),
     # never error text or expected values.
     tests: dict[str, str] = field(default_factory=dict)
+    partial: bool = False  # selection left part of the exercise untested
 
     def record_test(self, name: str | None, kind: str) -> None:
         """Record `kind` for one named test, keeping the severest outcome seen for it."""
@@ -103,18 +103,23 @@ def write_attempt(workspace: Workspace, batch: str, exercise: str, tally: Tally,
         line["stop_reason"] = stop_reason
     if selection:
         line["selection"] = selection
+    if selection or tally.partial:
+        # An explicit False distinguishes a filter that ran everything from old logs
+        # where a recorded selection gave no evidence of full coverage.
+        line["partial"] = tally.partial
     if tally.tests:
         # Optional field: omitted when empty so older callers and synthetic tallies keep
         # the exact same shape; holds test names and outcome words only, never error text.
         line["tests"] = dict(tally.tests)
-    student = student_path(workspace.batches_dir / batch / "exercises" / exercise)
-    if code_hash := _code_hash(student, source):
+    if source is not None:
         # Optional 12-hex SHA-256 of the tested student file on every run (passing runs
         # keep no snapshot file), so the GUI can tell when student.py changed after a pass.
+        code_hash = hashlib.sha256(source).hexdigest()[:12]
         line["code_hash"] = code_hash
-    if result in ("failed", "error"):
-        if code := _snapshot(student, workspace.attempts_dir, batch, exercise, source, suffix):
-            line["code"] = code
+        if result in ("failed", "error"):
+            name = f"{code_hash}{suffix}"
+            if code := _snapshot(workspace.attempts_dir, batch, exercise, name, source):
+                line["code"] = code
     with (workspace.attempts_dir / ATTEMPTS_FILE).open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(line, ensure_ascii=False) + "\n")
     if rebuild:
@@ -134,30 +139,17 @@ def rebuild_report(workspace: Workspace) -> None:
         warnings.warn(f"report not updated: {e}", stacklevel=1)
 
 
-def _code_hash(student: Path, source: bytes | None = None) -> str | None:
-    """12-hex SHA-256 fingerprint of the tested student file, or None when none exists."""
-    try:
-        data = source if source is not None else (
-            student.read_bytes() if student.is_file() else None)
-    except OSError:
-        return None
-    return hashlib.sha256(data).hexdigest()[:12] if data is not None else None
-
-
-def _snapshot(student: Path, attempts_dir: Path, batch: str, exercise: str,
-              source: bytes | None = None, suffix: str = ".py") -> str | None:
+def _snapshot(attempts_dir: Path, batch: str, exercise: str, name: str,
+              source: bytes) -> str | None:
     """Copy the failing student file into attempts/code/ once per content, keeping its
     suffix (.py, .c) so the held-out check can run it as that language; its path relative
     to attempts/, or None (with a warning) when it cannot be copied."""
     try:
-        data = student.read_bytes() if source is None else source
-        ending = student.suffix if source is None else suffix
-        name = hashlib.sha256(data).hexdigest()[:12] + ending
         relative = Path(CODE_DIR, batch, exercise, name)
         target = attempts_dir / relative
         if not target.exists():  # the same mistake run again is kept once
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            target.write_bytes(source)
         return relative.as_posix()
     except OSError as e:
         warnings.warn(f"failing code not kept: {e}", stacklevel=1)
@@ -180,6 +172,14 @@ def _result(tally: Tally, interrupted: bool) -> str:
         return "failed"
     if interrupted:
         return "interrupted"
-    if tally.skipped:
+    if tally.skipped or tally.partial:
         return "incomplete"
     return "passed"
+
+
+def attempt_result(line: Mapping) -> str | None:
+    """A legacy filtered pass proves only that its selected tests passed."""
+    result = line.get("result")
+    if result == "passed" and line.get("selection") and "partial" not in line:
+        return "incomplete"
+    return result if isinstance(result, str) else None

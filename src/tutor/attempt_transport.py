@@ -66,6 +66,9 @@ def read_events(path: Path, *, partial: bool = False) -> AttemptEvents:
             event = row.get("event")
             if event == "start" and not started and set(row) == {"version", "event"}:
                 started = True
+            elif event == "deselected" and started and set(row) == {"version", "event"}:
+                # Deselection is session-wide for the one exercise in a learner run.
+                tally.partial = True
             elif event == "report" and started:
                 required = {"version", "event", "kind", "error"}
                 if not (required <= set(row) <= (required | {"test"})):

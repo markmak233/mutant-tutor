@@ -507,10 +507,13 @@ batch's `pytest.ini` never reached the run, and its task log printed each failin
 value (found reading the code for the GUI answer form; a host pytest without the ini printed
 `Expected: 12.5 ± 0.0125`). `tutor.answer_hiding` now says whether an exercise's batch hides its
 answers (its `pytest.ini` has `--tb=no` in `addopts`, or its `run.json` has `hide_answers`; either is
-enough), and `tutor test` then adds `--tb=no -rN -v` itself. `tutor.hint` keeps the full output for
-its own matching (a mutant is matched by the values its tests print), but its last layer names the
-failing tests instead of quoting the first error. Its model layer still sends the output, expected
-values included, to the `hint` model; open, for the owner.
+enough). `tutor test` adds `--tb=no -rN -v` itself and captures test output. The attempts plugin
+checks the batch of each test, so a pytest run from the course root also hides details. It
+redacts hand-calculation tracebacks and captured output, and keeps their warnings out of the
+terminal summary. Numeric parameter IDs receive neutral case labels in both container and IDE
+runs, preserving identifiers such as `[TOTAL]` for matching constants in the GUI. `tutor.hint`
+keeps the full output for mutant matching and names failing test functions in its fallback. Its model
+layer still sends the output, expected values included, to the `hint` model; open, for the owner.
 
 ## Prompt layout for caching
 

@@ -438,18 +438,24 @@ late; the adaptive review screens can be built with it.
     read-only as "edit in VS Code" and never touched. Each input accepts only finite ASCII
     numbers (integer, decimal, scientific notation; empty writes `None`) and writes back the
     parsed number's canonical Python literal, replacing only the editable value byte spans via a
-    hidden sibling temp file after checking the SHA-256 digest of `student.py` from when the
-    form rendered (HTTP 409 if VS Code changed the file meanwhile). On a container course,
-    "Save and run my tests" saves `student.py` and starts the same `learner-test` task as
-    "Run my tests in the container"; on a host course, the form offers "Save answers" only and
-    reminds the learner to run `pytest` in the course's terminal. `tutor.attempts` records an
+    hidden sibling temp file. The server checks the form's SHA-256 digest before preparing
+    the patch, then serializes the final check and replacement across GUI requests. If it
+    detects an IDE edit before either check, it returns HTTP 409 and shows the current file.
+    Existing numbers whose normalized text exceeds the form limit stay editable in the IDE.
+    On a container course, "Save and run my tests" saves `student.py` and queues a
+    `learner-test` task with the saved SHA-256 digest. At startup the runner checks its
+    staged copy against that digest and asks for another run if the file has changed. On
+    a host course, the form offers "Save answers" and points to `pytest` in the course's
+    terminal. `tutor.attempts` records an
     optional `tests` map (test short name to `passed`/`failed`/`errors`/`skipped`, never error
     text) and `code_hash` (12-hex SHA-256 of the tested student file, on passing and failing
-    runs alike) in `attempts.jsonl`, so both container and host runs show a per-constant result
-    chip from the latest run next to each input on the next load (noting when `student.py` has
-    changed since that run). Nothing of `solutions/` or `test_student.py` is read, and
-    `style.css` is untouched (demo courses have no `hide_answers` batch, so `docs/images/`
-    stays current).
+    runs alike) in `attempts.jsonl`. A container run uses its staged file, and host pytest
+    reads the source before collecting the exercise so an edit during the run leaves the
+    recorded hash and failure snapshot tied to the earlier bytes. The page shows chips from
+    the latest run, with the last appended record winning among equal timestamps, and notes
+    when `student.py` has changed since that run. The form reads only the learner's file and
+    the batch's answer-hiding settings. The demo courses have no `hide_answers` batch, so
+    `docs/images/` stays current.
 - An "Open folder" button next to it (owner, 2026-11-05) on course, batch and exercise pages
   shows the folder in Finder or Explorer. Only paths inside the workspace, and never a way
   into `solutions/`: a batch's button opens its `exercises/`, not the batch folder beside

@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tutor import container, image_recipe, workspace
+from tutor.attempt_records import attempt_result
 from tutor.config import WORKSPACE_FILE, Workspace, WorkspaceError, load_workspace
 from tutor.eval import report
 
@@ -103,12 +104,15 @@ def exercise_attempts(course: Course, batch: str, exercise: str) -> list[Attempt
     """The exercise's logged runs, newest first; a hint request (no result) is not a run."""
     records = report.collect(course.workspace.root)
     found = []
-    for line in records.attempts:
-        if (line.get("batch"), line.get("exercise")) != (batch, exercise) or not line.get("result"):
+    # Read appended records back to front so the stable timestamp sort keeps the most
+    # recently logged result first when two attempts finished in the same second.
+    for line in reversed(records.attempts):
+        result = attempt_result(line)
+        if (line.get("batch"), line.get("exercise")) != (batch, exercise) or not result:
             continue
         if not isinstance(line.get("time"), str):
             continue
-        found.append(Attempt(line["time"][:19].replace("T", " "), str(line["result"]),
+        found.append(Attempt(line["time"][:19].replace("T", " "), result,
                              _count(line, "passed"), _count(line, "failed"),
                              _count(line, "errors"), _count(line, "skipped"),
                              line.get("duration_s") if isinstance(line.get("duration_s"),
@@ -213,13 +217,14 @@ def course_view(course: Course) -> CourseView:
 
 def _recent(attempts: list[dict], titles: dict[tuple[str, str], str]) -> list[Run]:
     """The last RECENT_RUNS test runs. A hint request shares the log and has no result."""
-    runs = [line for line in attempts if line.get("result") and isinstance(line.get("time"), str)]
-    runs.sort(key=lambda line: line["time"], reverse=True)  # ISO times sort as text
+    runs = [(line, result) for line in attempts
+            if (result := attempt_result(line)) and isinstance(line.get("time"), str)]
+    runs.sort(key=lambda entry: entry[0]["time"], reverse=True)  # ISO times sort as text
     return [Run(line["time"][:16].replace("T", " "), str(line.get("batch")),
                 str(line.get("exercise")),
                 titles.get((line.get("batch"), line.get("exercise")), str(line.get("exercise"))),
-                str(line["result"]), (line.get("batch"), line.get("exercise")) in titles)
-            for line in runs[:RECENT_RUNS]]
+                result, (line.get("batch"), line.get("exercise")) in titles)
+            for line, result in runs[:RECENT_RUNS]]
 
 
 def task_python(course: Course) -> str:

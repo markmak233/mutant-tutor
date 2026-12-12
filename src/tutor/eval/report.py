@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from tutor.attempts import ATTEMPTS_FILE
+from tutor.attempt_records import ATTEMPTS_FILE, attempt_result
 from tutor.languages import student_path
 
 REPORT_DIR = "reports"
@@ -190,7 +190,7 @@ def run_results(attempts: list[dict]) -> dict[tuple[str, str], list[str]]:
     with an `event` and no `result`, and is not a run."""
     results: dict[tuple[str, str], list[str]] = {}
     for line in attempts:
-        if result := line.get("result"):
+        if result := attempt_result(line):
             results.setdefault((line.get("batch"), line.get("exercise")), []).append(result)
     return results
 

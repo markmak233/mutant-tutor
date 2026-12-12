@@ -13,6 +13,7 @@ processes, ends them all together, and removes its temp dir.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import stat
@@ -29,6 +30,7 @@ from enum import Enum
 from pathlib import Path
 
 from tutor import compiled
+from tutor.answer_hiding import HIDE_ANSWERS_OPTION
 from tutor.attempt_transport import EVENT_FILE, EXPORT_ENV, LearnerData, read_events
 from tutor.container import ContainerError, image_for, image_problem, run_command
 from tutor.image_recipe import runner_uid
@@ -139,20 +141,23 @@ class LearnerOptions:
     student_file: str
     selection: str | None = None
     verbosity: int = 0
-    # A hand-calculation batch (tutor.answer_hiding): a failing test's traceback and the
-    # short summary would print the expected value, which is the answer. The batch's own
-    # pytest.ini says so to an IDE run; the temp dir has no such file, so it is said here.
+    # A hand-calculation batch hides failure details and uses safe parameter case names.
+    # The temp copy has no batch pytest.ini, so pass these options directly.
     hide_answers: bool = False
+    source_digest: str | None = None  # a queued save-and-test action binds the saved file
 
     def arguments(self) -> list[str]:
-        args = ["-p", "tutor.attempts", "--capture=tee-sys", "test_student.py"]
+        # Live tee output is useful for code exercises. Hand-calculation runs capture it
+        # because a test can print its expected value even with tracebacks disabled.
+        capture = "fd" if self.hide_answers else "tee-sys"
+        args = ["-p", "tutor.attempts", f"--capture={capture}", "test_student.py"]
         if self.selection:
             args += ["-k", self.selection]
         verbosity = self.verbosity
         if self.hide_answers:
             # The batch ini's options: no tracebacks, no short summary, and each test's
             # name with its result (-v), the only feedback left, unless -q asked for less.
-            args += ["--tb=no", "-rN"]
+            args += [HIDE_ANSWERS_OPTION, "--disable-warnings", "--tb=no", "-rN"]
             verbosity = max(verbosity, 1) if verbosity >= 0 else verbosity
         args += ["-q"] if verbosity < 0 else ["-v"] * verbosity
         return args
@@ -186,7 +191,15 @@ def run_pytest(
     with _slot(heavy), tempfile.TemporaryDirectory(prefix="tutor-run-") as tmp:
         workdir = _copy_in(files, Path(tmp))
         # Read staged bytes before untrusted code can rewrite them or the editor can change.
-        source = (workdir / learner.student_file).read_bytes() if learner else None
+        source = None
+        if learner:
+            source = (workdir / learner.student_file).read_bytes()
+            # Check the actual staged code, closing the gap between checking the original
+            # file and copying it. A stale task leaves no attempt behind.
+            if (learner.source_digest is not None
+                    and hashlib.sha256(source).hexdigest() != learner.source_digest):
+                raise ValueError(f"{learner.student_file} changed after this test run was "
+                                 "requested. Run my tests again from the exercise page.")
         if image:
             result = _run_in_container(image, workdir, timeout_s, env or {},
                                        learner=learner, on_output=on_output)
