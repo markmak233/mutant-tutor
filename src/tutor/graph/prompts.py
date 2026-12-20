@@ -16,18 +16,18 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from pathlib import Path
 
-from tutor.graph.prompt_parts import LanguagePrompts, c, cpp, python
+from tutor.graph.prompt_parts import LanguagePrompts, c, cpp, java, python
 from tutor.graph.state import PlanItem
 from tutor.llm import Prompt
+from tutor.project_source import examples as public_examples
 from tutor.validation.safety import CORE_IMPORTS
 
 # Each language's parts, by the name its graph/languages.py Profile has.
 LANGUAGES: dict[str, LanguagePrompts] = {"python": python.PROMPTS, "c": c.PROMPTS,
-                                         "cpp": cpp.PROMPTS}
+                                         "cpp": cpp.PROMPTS, "java": java.PROMPTS}
 
-EXAMPLES = Path(__file__).resolve().parents[3] / "examples"
+EXAMPLES = public_examples()
 # The example shown for each (framework, interface): the closest hand-made, validated
 # exercise, as each language names them; any other pair sees DEFAULT_EXAMPLE.
 EXAMPLE_FOR = {pair: name for parts in LANGUAGES.values() for pair, name in parts.examples.items()}
@@ -114,8 +114,7 @@ Files (fields of the JSON you return):
 - hints_md: "## Useful functions" first (each relevant API, and any forbidden one, with a
   tiny example on different data and its exact output), then "## Hint 1", "## Hint 2",
   "## Hint 3", each more specific. Never the answer.
-- data_files: sample input for file-level exercises, e.g. {"sample_input/readings.csv": ...}.
-  Paths are relative to the exercise folder.
+{data_rule}
 {reference}
 {extra_files}{oracle}{oracle_test}
 - mutants: 3 to 6 mistakes, each named m01_ to m06_ plus a short snake_case description
@@ -171,6 +170,9 @@ def example(framework: str, interface: str) -> str:
         rel = path.relative_to(root)
         # Only the exercise's own files: not caches, not hidden files such as macOS's
         # .DS_Store (binary, git-ignored, so absent in CI but present on a Mac).
+        # The Java runner inserts the fixed pytest bridge itself.
+        if framework == "java" and path.name == "test_student.py":
+            continue
         if (not path.is_file() or "__pycache__" in rel.parts
                 or any(part.startswith(".") for part in rel.parts)
                 or path.name in ("validation.json", "question.md")):  # question.md: a copy
@@ -203,7 +205,14 @@ def system_prompt(conventions: str, oracle_interface: bool = False,
                                | set(extra_imports)))
     oracle = parts.oracle_interface if oracle_interface else parts.oracle_whole
     # The Concept rule goes in first: it holds {concept_lines} and {language} itself.
-    spec = _fill(SPEC.replace("{concept_rule}", CONCEPT_RULES[concept]), parts.spec).replace(
+    # A Java program receives stdin. Keep the original sample-file guidance for
+    # languages with data files, including the byte-pinned Python prompts.
+    data_rule = parts.spec.get("data_rule", (
+        '- data_files: sample input for file-level exercises, e.g. '
+        '{"sample_input/readings.csv": ...}.\n'
+        '  Paths are relative to the exercise folder.'))
+    template = SPEC.replace("{data_rule}", data_rule)
+    spec = _fill(template.replace("{concept_rule}", CONCEPT_RULES[concept]), parts.spec).replace(
         "{imports}", imports).replace(
         "{oracle}", oracle).replace("{concept_lines}", str(concept_lines))
     # The compiler's flags and the extra headers: only a compiled language's parts have

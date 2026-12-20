@@ -7,6 +7,7 @@ language's prompts change, so that two versions of a prompt are compared on the 
 
 | File | Lectures | Items |
 |---|---|---|
+| `java-workshop.json` | `../lectures/java-workshop` | 4 covering stdin, instance state, list traversal and exceptions |
 | `c-workshop.json` | `../lectures/c-workshop` | 9: three whole programs and six function exercises, one of them a debugging exercise, over the three weeks |
 | `cpp-workshop.json` | `../lectures/cpp-workshop` | 10: four whole programs and six function exercises, two of them on a class's member functions and one a debugging exercise, over the three weeks |
 

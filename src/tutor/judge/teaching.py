@@ -75,7 +75,7 @@ PROMPT_VERSION = 5  # 5: slides first, the exercise's pages named apart (2026-11
 C_PROMPT_VERSION = 1  # 1: the first C prompt, material between tags (2026-12-05)
 CPP_PROMPT_VERSION = 1  # 1: the first C++ prompt, after C's (2026-12-06)
 # Each compiled language's version, by its key; part of that language's hash only.
-_COMPILED_VERSIONS = {"c": C_PROMPT_VERSION, "cpp": CPP_PROMPT_VERSION}
+_COMPILED_VERSIONS = {"c": C_PROMPT_VERSION, "cpp": CPP_PROMPT_VERSION, "java": 1}
 MAX_TOKENS = 4_000  # four short points
 RETRIES = 2  # more replies after the first, each told what was wrong with the last
 REPORT_FILE = "quality.json"  # in solutions/<id>/, next to validation.json
@@ -308,7 +308,14 @@ CPP_ADDED = _CPP_DIFFERS + _BOUNDARY
 assert SYSTEM.endswith(_RETURN)  # else the prompts below would lose or double the last line
 C_SYSTEM = SYSTEM[:-len(_RETURN)] + C_ADDED + _RETURN
 CPP_SYSTEM = SYSTEM[:-len(_RETURN)] + CPP_ADDED + _RETURN
-_SYSTEMS = {"c": C_SYSTEM, "cpp": CPP_SYSTEM}
+# Keep the calibrated text intact. Only the Java role gets this addition.
+JAVA_SYSTEM = SYSTEM[:-len(_RETURN)] + """
+
+The learner implements class Student in student.java. JUnit checks its behaviour.
+A supplied driver adapts methods to stdin and stdout for differential tests.
+Check whether the question specifies state changes, boundaries and object lifetime.
+""" + _BOUNDARY + _RETURN
+_SYSTEMS = {"c": C_SYSTEM, "cpp": CPP_SYSTEM, "java": JAVA_SYSTEM}
 
 
 def system_prompt(language: str) -> str:

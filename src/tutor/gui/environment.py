@@ -59,7 +59,8 @@ RUNNERS = ("container", "host")
 # What each special [requires] name stands for; any other name is a pip package.
 # What each name in [requires] is, as the page says it (N_(): translated when shown).
 KINDS = {"python": N_("Python version"), "java": N_("JDK (Java)"), "hadoop": N_("Hadoop"),
-         "gcc": N_("C compiler"), "gxx": N_("C++ compiler (g++)")}
+         "gcc": N_("C compiler"), "gxx": N_("C++ compiler (g++)"),
+         "javac": N_("Java compiler (OpenJDK)")}
 # The compilers among them: checked on this machine by asking gcc and g++ (envcheck).
 COMPILERS = ("gcc", "gxx")
 MODULE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")  # a top-level module, as allow_imports holds
@@ -172,7 +173,10 @@ def downloads(requires: dict[str, str]) -> list[tuple[str, str]]:
     """What a build fetches and from where, read off the same rules as the recipe."""
     python = requires.get("python") or f"{sys.version_info.major}.{sys.version_info.minor}"
     found = [(image_recipe.base_image(requires), "Docker Hub, the official Python image")]
-    if java := requires.get("java"):
+    if compiler := requires.get("javac"):
+        found.append((f"openjdk-{compiler}-jdk-headless, junit5 and procps",
+                      "Debian's package mirrors (apt)"))
+    elif java := requires.get("java"):
         found.append((f"openjdk-{java.split('.')[0]}-jre-headless and procps",
                       "Debian's package mirrors (apt)"))
     if hadoop := requires.get("hadoop"):

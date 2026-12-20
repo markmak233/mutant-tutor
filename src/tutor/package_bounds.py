@@ -10,7 +10,7 @@ import re
 from collections.abc import Mapping
 
 # [requires] names that are not pip packages. gxx is g++, the C++ compiler (tutor.compiled).
-NOT_PIP = ("python", "java", "hadoop", "gcc", "gxx")
+NOT_PIP = ("python", "java", "hadoop", "gcc", "gxx", "javac")
 VERSION = re.compile(r"^\d+(\.\d+)*$")
 _CLAUSE = re.compile(r"(==|!=|>=|<=|~=|<|>)[ \t]*([0-9]+(?:\.[0-9]+)*)")
 _NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")

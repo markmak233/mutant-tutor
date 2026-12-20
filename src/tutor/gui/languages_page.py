@@ -43,7 +43,7 @@ _EXAMPLES = {"c": ("-Wall -std=c99", "unistd.h or sys/stat.h"),
              "cpp": ("-Wall -std=c++17", "filesystem or sys/stat.h")}
 # The compiler in the test image, as the page names it (the record's `compiler` is the
 # command run on this machine: cc, c++).
-IMAGE_COMPILER = {"c": "gcc", "cpp": "g++"}
+IMAGE_COMPILER = {"c": "gcc", "cpp": "g++", "java": "javac"}
 
 
 @dataclass(frozen=True)
@@ -107,6 +107,41 @@ def save_language(course: Course, key: str, on: bool, flags_text: str, headers_t
         return [_("%(other)s is this course's language, and a course has one compiled "
                   "language: remove %(other)s before adding %(language)s.")
                 % {"other": other.title, "language": language.title}]
+    if key == "java":
+        # No C editor file, header list or options. Keep an existing JVM requirement
+        # when adding/removing Java on a Spark course.
+        if flags_text or headers_text:
+            return ["Java takes no C flags or headers."]
+        tables = dict(data.get("languages", {}))
+        requires = dict(data.get("requires", {}))
+        if on:
+            version = str(requires.get("java", language.default_version)).split(".")[0]
+            requires.setdefault("javac", version)
+            if str(requires["javac"]) not in ("17", "21") or (
+                    "java" in requires and str(requires["javac"]) != version):
+                return ["Choose matching OpenJDK and javac versions (17 or 21)."]
+            tables[key] = {}
+        else:
+            tables.pop(key, None)
+            requires.pop("javac", None)
+
+        def change_java(doc):
+            if on:
+                if "languages" not in doc:
+                    doc["languages"] = tomlkit.table(is_super_table=True)
+                doc["languages"]["java"] = tomlkit.table()
+                if "requires" not in doc:
+                    doc["requires"] = tomlkit.table()
+                put(doc["requires"], "javac", requires["javac"])
+            elif "java" in doc.get("languages", {}):
+                del doc["languages"]["java"]
+                if not doc["languages"]:
+                    del doc["languages"]
+                if "javac" in doc.get("requires", {}):
+                    del doc["requires"]["javac"]
+
+        return toml_edit.edit_tables(course.workspace.root, change_java,
+                                     {"languages": tables, "requires": requires})
     flags = flags_text.split()
     headers = headers_text.replace(",", " ").split()
     flags_example, headers_example = _EXAMPLES[key]
@@ -259,6 +294,8 @@ def add_language(course: Course, key: str) -> list[str]:
     list."""
     if key not in languages.SUPPORTED:
         return [_("%(key)r is not a language that can be added.") % {"key": key}]
+    if key == "java":
+        return save_language(course, key, True, "", "")
     view = language_view(course, key)
     return save_language(course, key, True, view.flags, view.headers)
 

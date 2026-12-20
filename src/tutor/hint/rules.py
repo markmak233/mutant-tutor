@@ -108,6 +108,21 @@ def first_rule(source: str, output: str, constraints: dict, mode: str,
                language: str = "python") -> Hint | None:
     """The first rule that applies, or None. A forbidden API comes after the source-level
     rules (the code must parse) and before the run's errors."""
+    if language == "java":
+        # Keep diagnostics tied to the learner's file, never a test or driver line.
+        if error := re.search(r"student\.java:(\d+): error: ([^\n]+)", output):
+            detail = f" on line {error[1]}: {error[2]}" if mode == "learn" else ""
+            return Hint("rule", "javac", "Java compile error" + detail)
+        if bad := csource.find_violations(source, {
+                "forbidden_calls": constraints.get("forbidden_calls", [])}, "java"):
+            return Hint("rule", "forbidden-api", "A forbidden Java call"
+                        + (f": {bad[0]}" if mode == "learn" else ""))
+        for name, idea in (("NullPointerException", "check which object has no value"),
+                           ("IndexOutOfBoundsException", "check the first and last index"),
+                           ("ArithmeticException", "check the operands")):
+            if name in output:
+                return Hint("rule", name, name + (f": {idea}" if mode == "learn" else ""))
+        return None
     if compiled.get(language):  # C and C++: the compiler's and the sanitizers' rules
         return _first_c_rule(source, output, constraints, mode, language)
     for rule in RULES[:2]:

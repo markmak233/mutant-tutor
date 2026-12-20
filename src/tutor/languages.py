@@ -6,8 +6,8 @@ own, which only the owner writes (the GUI's Environment page offers it), e.g.
     [languages.c]
     flags = ["-Wall", "-std=c99"]
 
-Supported besides Python: C and C++ ([languages.cpp], with the same one key). A table for
-any other language, or a [requires] entry naming the toolchain of one (javac, rustc, ...),
+Supported besides Python: Java ([languages.java]), C and C++ ([languages.cpp]). A table for
+any other language, or a [requires] entry naming the toolchain of one (rustc, ...),
 is reported as not supported yet, instead of being taken for a pip package and failing
 later. The C++ compiler is `gxx` in [requires]: an entry written `g++` is told so, and a
 build tool (cmake) is refused, since the test kit compiles every exercise itself.
@@ -37,7 +37,7 @@ from pathlib import Path
 from tutor import compiled
 from tutor.testkit_c import check_flags
 
-SUPPORTED = ("c", "cpp")
+SUPPORTED = ("c", "cpp", "java")
 # The keys a compiled language's table may hold: C's and C++'s are the same.
 C_KEYS = frozenset({"flags"})
 # The suffix of each language's code files: student<suffix>, skeleton<suffix>,
@@ -45,19 +45,18 @@ C_KEYS = frozenset({"flags"})
 CODE_SUFFIX = {"python": ".py", **{key: found.suffix for key, found in compiled.LANGUAGES.items()}}
 # Toolchains of languages not supported yet, by the name a [requires] entry would give them.
 TOOLCHAINS = {
-    "javac": "Java", "maven": "Java", "mvn": "Java", "gradle": "Java",
     "rustc": "Rust", "cargo": "Rust", "go": "Go", "ghc": "Haskell", "cabal": "Haskell",
     "node": "JavaScript", "nodejs": "JavaScript", "npm": "JavaScript", "tsc": "TypeScript",
     "dotnet": "C#", "rscript": "R", "octave": "MATLAB/Octave", "matlab": "MATLAB",
     "kotlinc": "Kotlin", "scalac": "Scala", "sbt": "Scala", "swift": "Swift",
     "spim": "assembly", "mars": "assembly", "rars": "assembly",
 }
-_SUPPORTED_TEXT = "exercises can be in Python, C or C++"
+_SUPPORTED_TEXT = "exercises can be in Python, C, C++ or Java"
 # [requires] names that are C++'s compiler under another spelling: the table's names are
 # read as package names, where "+" has no place, so the compiler is `gxx` (as conda has it).
 _GXX_SPELLINGS = frozenset({"g++", "clang++", "c++"})
 # Build tools no exercise is built with: the test kit runs the compiler itself.
-_BUILD_TOOLS = frozenset({"cmake"})
+_BUILD_TOOLS = frozenset({"cmake", "maven", "mvn", "gradle"})
 
 
 def declared(data: Mapping) -> list[str]:
@@ -95,7 +94,9 @@ C = Language("c", "C", "gcc", "14", "the exercises are written in C, compiled by
 # g++ 14 for the same reason: Debian's g++ is its gcc's version, and so is its sanitizer.
 CPP = Language("cpp", "C++", "gxx", "14",
                "the exercises are written in C++, compiled by g++")
-LANGUAGES = {language.key: language for language in (PYTHON, C, CPP)}
+# The JDK includes java. Keep the Spark runtime declaration independent.
+JAVA = Language("java", "Java", "javac", "21", "Java exercises with OpenJDK and JUnit 5")
+LANGUAGES = {language.key: language for language in (PYTHON, C, CPP, JAVA)}
 
 
 def course_languages(data: Mapping) -> list[Language]:
@@ -135,6 +136,11 @@ def problems(data: Mapping) -> list[str]:
             continue
         if not isinstance(table, dict):
             found.append(f"[languages.{name}] must be a table")
+            continue
+        if name == "java":
+            # No free compiler arguments or annotation processors from a lecture.
+            if table:
+                found.append("[languages.java] takes no options. Set javac in [requires].")
             continue
         unknown = sorted(set(table) - C_KEYS)
         if unknown:
@@ -199,6 +205,8 @@ def suggested_flags(lecture_pages: Iterable[tuple[str, str, str]], language: str
     """From (lecture, page label, text) of the cached lectures: the set of standard and
     warning flags the most compile lines of `language` ("c" or "cpp") share, in their first
     line's order; None when no line shows any."""
+    if language == "java":  # The JDK version selects all options.
+        return None
     command = _COMMANDS[language]
     # By the set of flags, so "-Wall -std=c99" and "-std=c99 -Wall" count together.
     seen: Counter[frozenset[str]] = Counter()

@@ -59,6 +59,8 @@ def environment_page(course: courses.Course, problems: list[str], code: int = 20
 def _language_notice(key: str, notice: str) -> str:
     """The notice's name for language `key`: C's are the names as they were, another
     language's end in its key ("language-added-cpp"), since each names its own compiler."""
+    if key == "java" and notice.startswith("language-saved"):
+        return "language-added-java"  # Java never changes C editor settings.
     return notice if key == "c" else f"{notice}-{key}"
 
 

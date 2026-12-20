@@ -539,10 +539,22 @@ def markdown_run_block(location: Path, commands: list[str] | None = None,
     test_command, intro, note = _practice_help(location)
     # A compiled language's own compiler and file: cc and student.c, c++ and student.cpp.
     found = compiled.get(language)
+    if found is compiled.JAVA:
+        # The shipped example has no course image of its own. Doctor copies it
+        # into a scratch space and runs it with the configured Java toolchain.
+        if location.resolve().is_relative_to(REPO / "examples"):
+            return ("## How to run\n\nWith a Java course image built and Docker running, "
+                    "run `tutor doctor <course> --smoke` with your course folder. "
+                    "This checks the example in a temporary copy.\n")
+        # The course image owns javac and the offline JUnit console.
+        intro = "Run the JUnit tests inside the Java course image with Docker running."
+        test_command, note, commands = "tutor test", "", []
     default = default or (f"{found.compiler} -Wall student{found.suffix} -o program && ./program"
                           if found else "python student.py")
     # "## Run" commands are kept exactly as written, a bare one included.
     program = commands or _program_lines([], needs_arguments and not found, default)
+    if found is compiled.JAVA:
+        program = []  # Never recommend a native compile in this course.
     return "\n".join([
         "## How to run", "",
         intro, "",
@@ -597,7 +609,7 @@ def write_question(student_source: str, exercise_dir: Path,
     # the question, "How to run" says so instead of printing one that fails.
     needs = takes_arguments(student_source, metadata)
     if is_markdown(doc):
-        default = c_run_command(exercise_dir, metadata) if compiled.get(language) else None
+        default = c_run_command(exercise_dir, metadata) if language in ("c", "cpp") else None
         text = markdown_question(doc, metadata, mode, location, language, default, needs)
     else:
         text = question_markdown(student_source)

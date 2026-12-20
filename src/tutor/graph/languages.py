@@ -31,6 +31,9 @@ from tutor.graph.state import (
     CppExerciseDraft,
     CppPlanItem,
     ExerciseDraft,
+    JavaBatchPlan,
+    JavaExerciseDraft,
+    JavaPlanItem,
     PlanItem,
 )
 from tutor.question import question_source
@@ -73,7 +76,10 @@ C = Profile("c", CPlanItem, CBatchPlan, CExerciseDraft,
 CPP = Profile("cpp", CppPlanItem, CppBatchPlan, CppExerciseDraft,
               CppBatchPlan.model_json_schema(), CppExerciseDraft.model_json_schema(),
               "student_cpp", ".cpp", "reference_cpp", "driver_cpp")
-PROFILES = {profile.name: profile for profile in (PYTHON, C, CPP)}
+JAVA = Profile("java", JavaPlanItem, JavaBatchPlan, JavaExerciseDraft,
+               JavaBatchPlan.model_json_schema(), JavaExerciseDraft.model_json_schema(),
+               "student_java", ".java", "reference_java", "driver_java")
+PROFILES = {profile.name: profile for profile in (PYTHON, C, CPP, JAVA)}
 
 
 def profile_of_draft(draft: BaseModel) -> Profile:

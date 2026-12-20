@@ -814,13 +814,14 @@ def test_every_framework_the_format_allows_is_light_or_heavy():
     an unlisted one would silently count as heavy."""
     from typing import get_args
 
-    from tutor.schema import CMetadata, CppMetadata
+    from tutor.schema import CMetadata, CppMetadata, JavaMetadata
     from tutor.validation.exercise import HEAVY_FRAMEWORKS, LIGHT_FRAMEWORKS
 
     # Every model of the format: Python's frameworks, then each compiled language's own.
     allowed = {*get_args(Metadata.model_fields["framework"].annotation),
                *get_args(CMetadata.model_fields["framework"].annotation),
-               *get_args(CppMetadata.model_fields["framework"].annotation)}
+               *get_args(CppMetadata.model_fields["framework"].annotation),
+               *get_args(JavaMetadata.model_fields["framework"].annotation)}
     assert allowed == LIGHT_FRAMEWORKS | HEAVY_FRAMEWORKS
     assert not LIGHT_FRAMEWORKS & HEAVY_FRAMEWORKS
 
@@ -830,6 +831,7 @@ def test_every_framework_the_format_allows_is_light_or_heavy():
     ({"framework": "mrjob", "runner": "inline"}, False),
     ({"framework": "mrjob", "runner": "hadoop"}, True),
     ({"framework": "pyspark-df"}, True),
+    ({"framework": "java"}, True),
     ({"framework": "flink"}, True),  # unknown: heavy until measured
 ])
 def test_an_exercise_is_heavy_when_its_runs_start_a_jvm(metadata, heavy):

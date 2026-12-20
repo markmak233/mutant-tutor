@@ -13,7 +13,7 @@ from typing import Annotated, Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from tutor.schema import CMetadata, CppMetadata, Metadata
+from tutor.schema import CMetadata, CppMetadata, JavaMetadata, Metadata
 
 # Fewer planted mistakes make rule 3 a weak check; a draft keeps at least this many after
 # leaving out mutants that cannot be applied (drafts.write_draft).
@@ -169,6 +169,30 @@ class CppExerciseDraft(_Strict):
     hints_md: str
     data_files: dict[str, str] = {}  # path inside the exercise folder -> content
     reference_cpp: str
+    oracle_py: str
+    test_oracle_py: str
+    mutants: Annotated[list[MutantDraft], Field(min_length=MIN_MUTANTS, max_length=6)]
+
+
+# A Java exercise supplies JUnit source. The bridge into pytest is owned by the
+# runner so that tests, mutants and attempt recording use the same outcome rules.
+class JavaPlanItem(PlanItem):
+    framework: Literal["java"]
+
+
+class JavaBatchPlan(_Strict):
+    items: Annotated[list[JavaPlanItem], Field(min_length=1)]
+
+
+class JavaExerciseDraft(_Strict):
+    diagnosis: str = ""
+    metadata: JavaMetadata
+    student_java: str
+    driver_java: str = ""
+    checks_java: Annotated[str, Field(min_length=1)]
+    hints_md: str
+    data_files: dict[str, str] = {}
+    reference_java: str
     oracle_py: str
     test_oracle_py: str
     mutants: Annotated[list[MutantDraft], Field(min_length=MIN_MUTANTS, max_length=6)]

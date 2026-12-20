@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Rain gauges</title></head>
+<body>
+<h1>Rain gauges in Java</h1>
+<h2>Reading whole numbers</h2>
+<p>A rain gauge reports whole millimetres separated by whitespace. A Scanner reads
+one value at a time. The condition hasNextInt() stops the loop at the end of the
+input. The sum starts at zero, so this program also handles an empty report.</p>
+<pre><code class="language-java">import java.util.Scanner;
+
+class Student {
+    static String solve(Scanner readings) {
+        int sum = 0;
+        while (readings.hasNextInt()) {
+            sum += readings.nextInt();
+        }
+        return Integer.toString(sum);
+    }
+
+    public static void main(String[] args) {
+        System.out.println(solve(new Scanner(System.in)));
+    }
+}</code></pre>
+<pre class="input">2 0
+4</pre>
+<pre class="output">6</pre>
+<h2>Counting days</h2>
+<p>Keep an integer counter starting at zero. Inside the loop, increment it once
+when the reading is positive. Dry days still count towards the total number of
+observations. Read each value into a variable before checking both conditions.</p>
+<h2>One object per gauge</h2>
+<p>A class groups fields with the methods that use them. A private int field starts
+at zero. Each call to new Student() creates an independent set of instance fields.
+A static field would be shared by every gauge.</p>
+<h2>Updating and querying</h2>
+<p>A void method can change a field with +=. An int method can return that field
+without changing it. To start a new period, assign zero to the field. A reset on
+one gauge leaves all other gauges alone.</p>
+<h2>Keeping a history</h2>
+<p>Use an ArrayList&lt;Integer&gt; from java.util to store readings in order. Create
+an empty list with new ArrayList&lt;&gt;(), append with add(value), and use size()
+to count every entry, including repeats. Index zero holds the oldest entry.</p>
+<h2>Finding a run</h2>
+<p>Visit values in order with for (int value : readings). A run of dry days ends
+when a positive value occurs. To keep the longest run, update the best length
+each time the current run grows. A run may reach the final day.</p>
+<h2>Invalid observations</h2>
+<p>A negative reading is invalid. A method can throw new IllegalArgumentException()
+before updating its fields. A caller may catch that exception and continue with
+the next input. Rejected readings leave the previous state intact.</p>
+<h2>Testing a gauge</h2>
+<p>In a JUnit Jupiter @Test method, create a fresh gauge, apply a sequence of
+updates and compare the result with assertEquals(expected, actual). Use two gauges
+in one test to expose shared state. Use assertThrows(IllegalArgumentException.class,
+() -&gt; gauge.record(-1)) to check rejection, then query the old total again.</p>
+</body></html>

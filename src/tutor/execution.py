@@ -185,6 +185,9 @@ def run_pytest(
     a verdict on the code, so it must not come back as a failed run.
     """
     image = image_for(files.values())
+    # Hints also reach this path, without first calling validation.check_safety.
+    if "student.java" in files and not image:
+        raise ContainerError("Java exercises require a container course. Build the image first.")
     # A learner's run names its student file: one of the languages' (student.py, .c, .cpp).
     if learner and (not image or learner.student_file not in STUDENT_FILES):
         raise ContainerError("learner runs require a container course and a student file")

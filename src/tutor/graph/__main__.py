@@ -154,7 +154,12 @@ def _check_language(workspace: Path) -> None:
     if language is None:
         return
     with (workspace / WORKSPACE_FILE).open("rb") as f:
-        runner = tomllib.load(f).get("isolation", {}).get("runner")
+        data = tomllib.load(f)
+        runner = data.get("isolation", {}).get("runner")
+    # The JRE of a Spark-only image cannot compile a draft.
+    if language is compiled.JAVA and str(data.get("requires", {}).get("javac")) not in (
+            "17", "21"):
+        raise ValueError("Java exercises need javac = 17 or 21 in [requires]")
     if runner != "container":
         raise ValueError(f'this is a {language.title} course, and {language.title} exercises '
                          'are validated only in a container: set [isolation] runner = '

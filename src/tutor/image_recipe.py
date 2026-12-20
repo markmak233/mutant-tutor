@@ -100,11 +100,14 @@ def dockerfile(requires: Mapping[str, str], uid: int | None = None,
         "PYSPARK_PYTHON": "/usr/local/bin/python",
         "SPARK_LOCAL_IP": "127.0.0.1",
     }
-    if java := requires.get("java"):
+    # A Java exercise needs a compiler and the offline JUnit console. A Spark-only
+    # course keeps its original JRE recipe and image identity.
+    if java := requires.get("javac") or requires.get("java"):
+        runtime = "jdk-headless junit5" if "javac" in requires else "jre-headless"
         major = java.split(".")[0]
         # procps: Hadoop's and Spark's launch scripts call `ps`.
         steps.append("RUN apt-get update \\\n"
-                     f" && apt-get install -y --no-install-recommends openjdk-{major}-jre-headless"
+                     f" && apt-get install -y --no-install-recommends openjdk-{major}-{runtime}"
                      " procps \\\n"
                      " && rm -rf /var/lib/apt/lists/*")
         # The JDK's folder name holds the architecture; one JAVA_HOME for arm64 and amd64.
@@ -168,13 +171,16 @@ def debian_release(requires: Mapping[str, str]) -> str:
     for a java the release has no JDK of; refused here, before a build downloads anything."""
     name = "gcc" if "gcc" in requires else "gxx"
     gcc = requires.get(name)
+    jdk = requires.get("javac")
     if gcc is None:
-        return DEFAULT_DEBIAN
+        return "trixie" if jdk == "21" else DEFAULT_DEBIAN
     major = gcc.split(".")[0]
     if major not in DEBIAN_BY_GCC:
         known = ", ".join(f"{g} (Debian {r})" for g, r in DEBIAN_BY_GCC.items())
         raise ContainerError(f"[requires] {name} = {gcc!r}: the test image can have gcc {known}")
     release = DEBIAN_BY_GCC[major]
+    if jdk and (jdk == "21") != (release == "trixie"):
+        raise ContainerError(f"javac {jdk} and {name} {major} require different Debian releases")
     java = requires.get("java")
     if release == "trixie" and java is not None and java.split(".")[0] != TRIXIE_JAVA:
         raise ContainerError(f"[requires] {name} = {gcc!r} with java = {java!r}: gcc {major}'s "

@@ -93,7 +93,7 @@ def test_a_python_course_lists_python_alone_and_offers_c_with_why(root):
     assert "<strong>Python</strong>" in text and "<strong>C</strong>" not in text
     assert "C: compiler settings" not in text and 'name="flags"' not in text
     assert '<option value="c">C</option>' in text
-    assert "<option disabled>Java (not supported yet)</option>" in text
+    assert '<option value="java">Java</option>' in text
     assert ("The lectures compile C: 2 of 2 compile lines, e.g. lecture02.html p.1: "
             "<code>gcc -Wall -std=c99 celsius.c") in text
 
@@ -212,7 +212,7 @@ def test_a_course_with_c_is_not_given_cpp_as_well(root, course):
 def test_a_language_that_cannot_be_added_is_refused(root, course):
     before = (course.workspace.root / "workspace.toml").read_text(encoding="utf-8")
     response = post(_browser(root), "/c/cdemo/environment/languages/add",
-                    {"language": "java"})
+                    {"language": "rust"})
     assert response.status_code == 400 and "not a language that can be added" in (
         response.get_data(as_text=True))
     assert (course.workspace.root / "workspace.toml").read_text(encoding="utf-8") == before
@@ -369,3 +369,22 @@ def test_new_batch_waits_for_a_c_course_to_run_its_tests_in_a_container(root, co
     post(client, "/c/cdemo/environment/runner", {"runner": "container"})
     assert 'action="/c/cdemo/new-batch"' in _page(client, "/c/cdemo/new-batch")
     assert "A C course&#39;s tests run only in a container" not in _page(client, "/c/cdemo/")
+
+
+def test_java_course_round_trip(root, course):
+    """Only the JDK version belongs in the list. No C settings or host option."""
+    client = _browser(root)
+    base = "/c/cdemo/environment/"
+    added = post(client, base + "languages/add", {"language": "java"})
+    assert added.status_code == 303
+    assert _data(course)["languages"] == {"java": {}}
+    text = _page(client)
+    assert 'name="version:javac" value="21"' in text
+    assert "JUnit 5" in text and 'name="flags"' not in text
+    assert 'value="host" disabled' in text
+    assert not (course.workspace.root / ".vscode" / "c_cpp_properties.json").exists()
+    assert post(client, base + "languages", {"version:javac": "8"}).status_code == 400
+    assert post(client, base + "languages", {"version:javac": "17"}).status_code == 303
+    assert _data(course)["requires"]["javac"] == "17"
+    assert post(client, base + "languages/remove", {"language": "java"}).status_code == 303
+    assert "javac" not in _data(course)["requires"] and not _data(course).get("languages")

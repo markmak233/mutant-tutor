@@ -170,7 +170,9 @@ def comparison(ws, data, host_results: list[dict]) -> list[dict]:
         package = package_bounds.identity(name)
         # gxx (g++) is read from gcc's measured version: Debian's g++ package depends on the
         # gcc of the same version, so the record's shape stays as it was.
-        tool = "gcc" if name == "gxx" else name
+        # The Debian OpenJDK package supplies a matching java and javac. The
+        # build also checks javac itself before recording the image.
+        tool = {"gxx": "gcc", "javac": "java"}.get(name, name)
         image = (found["python"] if name == "python" else found["tools"].get(tool)
                  if name in package_bounds.NOT_PIP else found["packages"].get(package))
         local = host.get(package)

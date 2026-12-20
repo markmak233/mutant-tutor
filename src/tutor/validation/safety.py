@@ -81,7 +81,7 @@ MRJOB_SHELL = frozenset({
 })
 SHELL_NAMES = MRJOB_SHELL | {"pipe"}
 # Rule 7. The only modules of this package an exercise may import: the test kit.
-KIT_MODULES = frozenset({"tutor.testkit", "tutor.testkit_c"})
+KIT_MODULES = frozenset({"tutor.testkit", "tutor.testkit_c", "tutor.testkit_java"})
 # Rule 8. What tests use of pytest (approx, fixture, raises and mark in every exercise
 # counted), and four more that only report or mark a result. Not `importorskip` (imports by
 # name), `main` (runs pytest again, with any plugin), `MonkeyPatch` or `Config`.

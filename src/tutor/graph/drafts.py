@@ -24,6 +24,7 @@ from tutor.graph.state import (
     CppExerciseDraft,
     ExerciseDraft,
     ItemState,
+    JavaExerciseDraft,
     MutantDraft,
 )
 from tutor.question import QUESTION_FILE, align_tables, question_markdown
@@ -130,8 +131,8 @@ def _report_text(report: ValidationReport) -> str:
                      for r in report.results) + ("\nVALID\n" if report.valid else "\nINVALID\n")
 
 
-def write_draft(draft: ExerciseDraft | CExerciseDraft | CppExerciseDraft, exercise_id: str,
-                root: Path,
+def write_draft(draft: ExerciseDraft | CExerciseDraft | CppExerciseDraft | JavaExerciseDraft,
+                exercise_id: str, root: Path,
                 mode: str | None = None, lecture: str | None = None
                 ) -> tuple[Path, Path, dict[str, str]]:
     """root/exercises/<id> and root/solutions/<id>, laid out like a batch, and the mutants
@@ -154,7 +155,17 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft | CppExerciseDraft, exerci
         raise DraftError('student.py\'s docstring has a backslash but is not a raw string: '
                          'Python reads "\\frac" as a form feed and "\\neq" as a line break. '
                          'Write it as r"""...""" so the LaTeX stays as written')
-    if c:
+    java = isinstance(draft, JavaExerciseDraft)
+    if java:
+        # A whole program owns main. For methods the given driver is the oracle's
+        # command-line adapter. The JUnit tests call the methods directly.
+        if not profile.question(draft):
+            raise DraftError("student_java needs a question in an opening /* ... */")
+        if bool(draft.driver_java.strip()) != (draft.metadata.interface == "function"):
+            raise DraftError("give driver_java for function exercises only")
+        if draft.data_files:
+            raise DraftError("Java exercises use standard input. Leave data_files empty.")
+    elif c:
         _check_c_shape(draft, profile)
     if root.exists():
         shutil.rmtree(root)
@@ -178,9 +189,11 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft | CppExerciseDraft, exerci
     # 2026-11-16; question.align_tables). Only the files written change: student, its
     # skeleton and question.md agree, and a repair round still sees the model's own text.
     student = align_tables(student)
+    if java:
+        from tutor.testkit_java import BRIDGE
     files = {
         exercise / f"student{suffix}": student,
-        exercise / "test_student.py": draft.test_student_py,
+        exercise / "test_student.py": BRIDGE if java else draft.test_student_py,
         exercise / "hints.md": draft.hints_md,
         solution / "metadata.json": metadata.model_dump_json(
             indent=2, exclude_unset=True, exclude_none=True) + "\n",
@@ -189,7 +202,11 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft | CppExerciseDraft, exerci
         solution / "oracle.py": draft.oracle_py,
         solution / "test_oracle.py": draft.test_oracle_py,
     }
-    if c and getattr(draft, profile.driver_field):
+    if java:
+        files[exercise / "Checks.java"] = draft.checks_java
+        if draft.driver_java.strip():
+            files[exercise / "driver.java"] = draft.driver_java
+    elif c and getattr(draft, profile.driver_field):
         # Given to the student as they are; the tests compile driver.c with student.c.
         files[exercise / f"driver{suffix}"] = getattr(draft, profile.driver_field)
         files[exercise / "student.h"] = draft.student_h

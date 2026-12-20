@@ -7,6 +7,10 @@
    Text through _() and {% trans %} (gui/i18n.py); the language's and compiler's names,
    flags, header names and the lectures' lines stay as they are. #}
 {% set lv = language %}
+{# Java has no C headers, sanitizer options or editable compiler arguments. #}
+{% if lv.key == "java" %}
+<p>{{ _("Java exercises use OpenJDK (17 or 21) and JUnit 5 in the course container. Choose the version above, then build the image in step 4.") }}</p>
+{% else %}
 {# What was typed comes back only into its own language's form. #}
 {% set tl = typed_language if typed_language and typed_language.get("language", "c") == lv.key else {} %}
 <h3>{{ _("%(language)s: compiler settings", language=lv.title) }}</h3>
@@ -25,3 +29,4 @@
   </label>
   <div class="actions"><button type="submit" class="primary">{{ _("Save %(language)s's settings", language=lv.title) }}</button></div>
 </form>
+{% endif %}

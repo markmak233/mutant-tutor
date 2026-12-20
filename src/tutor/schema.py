@@ -131,7 +131,7 @@ class Metadata(_Strict):
 # with exactly that text. A C metadata.json says "language": "c", which picks this model;
 # a C++ one says "cpp" and has the same fields (CppMetadata).
 
-LANGUAGES = ("python", "c", "cpp")
+LANGUAGES = ("python", "c", "cpp", "java")
 CIdentifier = Annotated[str, Field(pattern=r"^[A-Za-z_]\w*$")]
 
 
@@ -185,8 +185,17 @@ class CppMetadata(CMetadata):
     framework: Literal["cpp"]
 
 
+class JavaMetadata(CMetadata):
+    """Java class Student in student.java. Entry points are method names without a class
+    prefix. For a function exercise a supplied Driver calls Student."""
+
+    language: Literal["java"]
+    framework: Literal["java"]
+
+
 # The model of each language that has one of its own, by metadata.json's "language".
-_COMPILED_MODELS: dict[str, type[BaseModel]] = {"c": CMetadata, "cpp": CppMetadata}
+_COMPILED_MODELS: dict[str, type[BaseModel]] = {"c": CMetadata, "cpp": CppMetadata,
+                                               "java": JavaMetadata}
 
 
 def metadata_model(data: object) -> type[BaseModel]:
@@ -328,6 +337,7 @@ def json_schemas() -> dict[str, dict]:
     return {
         "metadata.schema.json": Metadata.model_json_schema(),
         "metadata-c.schema.json": CMetadata.model_json_schema(),
+        "metadata-java.schema.json": JavaMetadata.model_json_schema(),
         "metadata-cpp.schema.json": CppMetadata.model_json_schema(),
         "manifest.schema.json": Manifest.model_json_schema(),
         "generation-settings.schema.json": settings_schema(),

@@ -443,8 +443,8 @@ themselves, so a cheap layer comes first and a stronger one later.
   - Step 2, a course's language (owner, 2026-11-07; `tutor/languages.py`, the Environment
     page). A course is a C course when workspace.toml has `[languages.c]`, which only the
     owner writes, through the page or by hand; not inferred from `[requires]`, where `java`
-    also serves Spark. Python needs nothing declared. A table for another language, or a
-    `[requires]` entry naming the toolchain of one (javac, rustc, g++, node, ...), is reported
+    also serves Spark. Python needs nothing declared. A table for an unsupported language, or a
+    `[requires]` entry naming its toolchain (rustc, node, ...), is reported
     as not supported yet, by envcheck and so by the GUI, instead of being taken for a pip
     package that then fails to install.
     - Found in the lectures, confirmed by the owner: the [requires] draft's "gcc" kind (prompt
@@ -660,7 +660,7 @@ themselves, so a cheap layer comes first and a stronger one later.
   - C and C++: gcc or clang, a compile per run; a static check cannot bound what C does
     (pointers, inline assembly, system calls), so container only; sanitizers (ASan, UBSan)
     turn memory errors into failing tests. C++ reuses C's compiler and harness.
-  - C++ is the one exception to "designed when a real course needs it" (owner, 2026-12-06):
+  - C++ was the first exception to "designed when a real course needs it" (owner, 2026-12-06):
     no course of the owner's teaches C++ in its lectures, so it is designed against
     synthetic lectures written for the repository, `examples/lectures/cpp-workshop` (three
     weeks: streams and strings, vectors and algorithms, classes and memory). The exception
@@ -834,9 +834,23 @@ themselves, so a cheap layer comes first and a stronger one later.
     15 of the 29 exercises have a Concept that gives their own method, where the reading
     above recorded one; two checks for it were measured and neither became a rule
     (`validation.md`, the entry after Concept).
-  - Java: OpenJDK (a build such as Eclipse Temurin), not Oracle's JDK, whose licence terms
-    differ by version; a JVM start per run is slow (a heavy framework for the executor's caps); courses
-    test with JUnit, which bears on whether tests stay pytest.
+  - Java preview. Two public introductory courses informed the choice of topics and
+    served as PDF and HTML reading checks. All shipped exercises and lectures are
+    synthetic. The generator has been exercised with stand-in replies. Results with
+    real models, including hints, the teaching judge and independent solutions, remain
+    unmeasured.
+    - Declare [languages.java] and set javac to "17" or "21" in [requires]. The image
+      installs the matching OpenJDK and JUnit 5 from Debian. A Spark course that declares
+      only java keeps its runtime. Java practice and validation require a container.
+    - One package-private Student class provides either methods with a given Driver
+      or a standard-input program with main. No build scripts, filesystem exercises
+      or custom dependencies. Static source checks give diagnostics. The container
+      isolates each run.
+    - Checks.java holds ordinary Jupiter tests. A fixed pytest bridge reports each
+      method separately and treats compilation errors as broken runs. The Python
+      oracle compares the output of Student or Driver using a fresh JVM per input.
+      Java counts as heavy for concurrency limits. See examples/lectures/java-workshop
+      and examples/regression/java-workshop.json for the reproducible trial.
   - SQL: `sqlite3` from Python's standard library, no compiler; sqlglot can allow only the
     statements an exercise needs; a course on another dialect (PostgreSQL) needs that server
     in the container.

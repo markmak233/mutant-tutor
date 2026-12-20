@@ -110,8 +110,14 @@ def declarations(course: Course) -> list[Row]:
     """Reuse both validators and deduplicate identical messages, not language lists."""
     problems = [*languages.problems(course.data),
                 *envcheck.requires_problems(course.ws.effective_requires, allow_bounds=True)]
+    # A Spark runtime alone cannot compile or run Java practice exercises.
+    if "java" in languages.declared(course.data):
+        if "javac" not in course.ws.effective_requires:
+            problems.append("Java exercises need javac = 17 or 21 in [requires]")
+        if course.runner != "container":
+            problems.append("Java exercises need the container runner")
     return [Row("FAIL", problem,
-                "this tool generates Python, C and C++ exercises only; remove it from "
+                "this tool generates Python, C, C++ and Java exercises only; remove it from "
                 "workspace.toml or wait for support" if "not supported yet" in problem else
                 "correct the declaration on the Environment page, step 1")
             for problem in dict.fromkeys(problems)]
@@ -199,7 +205,7 @@ def requirement_fix(result: dict) -> str | None:
     if name == "python" or (name.endswith(" imports")
                              and result["required"] in compat.REMOVED_MODULES):
         return "switch-python"
-    if name in ("java", "hadoop", "gcc", "gxx") or name.startswith("winutils"):
+    if name in ("java", "hadoop", "gcc", "gxx", "javac") or name.startswith("winutils"):
         return "host-guide"
     if name.endswith(" imports"):
         return "ask-model"  # an imports failure with no known deterministic remedy

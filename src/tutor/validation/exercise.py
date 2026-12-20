@@ -49,7 +49,8 @@ _NOT_COPIED = {STUDENT_FILE, "hints.md", "question.md", "sample_output", "__pyca
 # allows is listed here.
 # C is light: a compile and small programs, no JVM (measured with the examples, 2026-11-07).
 LIGHT_FRAMEWORKS = frozenset({"python", "mrjob", "c", "cpp"})
-HEAVY_FRAMEWORKS = frozenset({"pyspark-rdd", "pyspark-df"})
+# JUnit and the Java oracle both start JVMs and share the lower concurrency cap.
+HEAVY_FRAMEWORKS = frozenset({"pyspark-rdd", "pyspark-df", "java"})
 
 
 class ExerciseError(Exception):

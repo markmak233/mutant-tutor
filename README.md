@@ -22,7 +22,8 @@ flowchart LR
 
 Courses in Python (plain Python, PySpark, MRJob) and, newly, C, whose first real batch came out
 5 of 5 VALID. C++ is built the same way: its set of ten fixed items came out 9 and then 10
-VALID in two runs on synthetic lectures. Java is planned.
+VALID in two runs on synthetic lectures. Java is in preview with OpenJDK 17 or 21
+and JUnit 5 in Docker. Try the [Java workshop](examples/lectures/README.md#java-preview).
 
 It started as revision for a big data management course (none of its material is included)
 and is built as an AI engineering portfolio project.
@@ -51,8 +52,8 @@ and is built as an AI engineering portfolio project.
 
 You open `student.py`: the question in its docstring, a skeleton below. You run
 `test_student.py`, and open `hints.md` only when stuck. What the validator needs (reference,
-mutants, oracle) sits in a separate `solution/` folder. Seven synthetic examples, two of them
-in C, are in [`examples/`](examples/), with lectures for two
+mutants, oracle) sits in a separate `solution/` folder. Ten synthetic examples are in
+[`examples/`](examples/), with lectures for four
 [demo courses](docs/details.md#try-it-on-the-demo-courses).
 
 ## Quick start
@@ -93,7 +94,7 @@ What exists today and what does not yet ([changes](CHANGELOG.md)):
 | Part | Built | Planned |
 |---|---|---|
 | Validation | the five rules and the static API check above | |
-| Generation | plan, approve, generate, validate, repair; Python (plain, PySpark, MRJob), C and C++ | Java, when a course needs it |
+| Generation | plan, approve, generate, validate, repair; Python (plain, PySpark, MRJob), C, C++ and Java (preview) | Java prompt evaluation on real batches |
 | Checks after generation | held-out solutions, a judge of teaching quality; commands, and buttons on a batch's page | |
 | Practice | exercises in VS Code, attempts recorded, hints (a command, and a tab on the exercise's page), `tutor test` in the container | |
 | Retrieval | measured against the whole lecture, which stayed | |

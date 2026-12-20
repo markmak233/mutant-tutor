@@ -1,0 +1,21 @@
+{
+  "id": "station-peak-java",
+  "title": "Highest reading so far",
+  "topic": "Instance fields",
+  "type": "implementation",
+  "interface": "function",
+  "language": "java",
+  "framework": "java",
+  "difficulty": "easy",
+  "entry_point": [
+    "record",
+    "peak"
+  ],
+  "constraints": {
+    "required_definitions": [
+      "record",
+      "peak"
+    ]
+  },
+  "source": "synthetic"
+}

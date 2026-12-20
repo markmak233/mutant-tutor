@@ -104,6 +104,9 @@ def _imports(text: str) -> list[tuple[str, list[str]]]:
         tops = [n.strip().split(".")[0] for n in names if n.strip()]
         end = text.find("\n", match.start())
         line = text[match.start():end if end != -1 else len(text)].strip()  # the whole line
+        # Java package imports in a lecture are not Python modules to allow.
+        if re.match(r"import\s+(?:static\s+)?(?:java|javax|org\.junit)\.[\w.*]+\s*;", line):
+            continue
         out.append((line, [t for t in tops if t]))
     return out
 

@@ -122,6 +122,10 @@ NOTICES = {
                              ".vscode/c_cpp_properties.json (the file before is "
                              "workspace.toml.bak). Check C's settings below; its tests need the "
                              "container and a test image with gcc: steps 3 and 4.")),
+    # Java uses the language list's version field and no C editor settings.
+    "language-added-java": ("ok", N_("Java added. Choose the container and build its image "
+                                     "with OpenJDK and JUnit in steps 3 and 4.")),
+    "language-removed-java": ("ok", N_("Removed Java exercises and javac from this course.")),
     # The same four for C++ (routes/environment._language_notice), with its own names.
     "language-saved-cpp": ("ok", N_("Saved in workspace.toml (the file before is "
                                  "workspace.toml.bak), and VS Code's C++ settings in "

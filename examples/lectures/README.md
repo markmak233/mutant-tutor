@@ -1,11 +1,12 @@
 # Synthetic lectures for demo courses
 
-Three short workshops, written for this repository by an AI model and reviewed by the owner.
+Four short workshops written for this repository.
 They copy no course's material and are under the repository's MIT licence, so the docs can
 show a whole course in public: lectures, a plan, generated exercises.
 
 | Course | File | Topic |
 |---|---|---|
+| `java-workshop` | `week1.html` | stdin, counters, objects, lists, exceptions and JUnit |
 | `python-workshop` | `week1.html` | values and types, strings, lists, loops, conditions |
 | | `week2.html` | tuples, dictionaries, functions, comprehensions, sorting |
 | | `week3.html` | reading and writing files, exceptions, a small program |
@@ -21,7 +22,7 @@ show a whole course in public: lectures, a plan, generated exercises.
 Each lecture has eight sections, one per `<h2>`, which the tool reads as slides N.1 to N.8
 (`materials/html.py`). Every piece of code is followed by the output it prints, or by the
 last line of the error it raises; `tests/test_example_lectures.py` runs each Python block
-and compiles and runs each C and C++ program, and compares.
+and checks each C and C++ program. `tests/test_java.py` checks Java output in Docker.
 
 ## Using them
 
@@ -41,3 +42,31 @@ workshop and upload its files on the GUI's Lectures page (or copy the folder out
   "Languages in the plan").
 
 Exercises generated from these lectures stay in your workspace, like any course's.
+
+## Java preview
+
+1. Create a separate course outside the repository. On **Environment**, add **Java**,
+   choose OpenJDK 17 or 21, select the container runner and build the image with Docker.
+   The matching settings in an existing course's `workspace.toml` are shown below.
+2. Run `tutor doctor <course-folder> --smoke` to check the shipped
+   [station exercise](../station-peak-java/exercise/question.md) without calling a model.
+3. Upload [week1.html](java-workshop/week1.html) on **Lectures** and read it. Plan a
+   batch from week1. The [four sample items](../regression/java-workshop.json) show
+   what the sections cover. Generating a batch uses your configured models.
+4. In a generated exercise, edit `student.java` and run `tutor test`. The course
+   container compiles the answer and runs the supplied JUnit tests.
+
+```toml
+[requires]
+javac = "21"
+
+[isolation]
+runner = "container"
+
+[languages.java]
+```
+
+Merge the entries into existing tables. Keep any Spark `java` requirement at the
+same major version as `javac`. Each exercise uses a single student source file.
+Programs use standard input and output. Maven, Gradle and filesystem tasks are
+outside the preview.

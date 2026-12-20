@@ -57,7 +57,9 @@ CPP = Compiled(
     install="g++ or clang", default_flags=("-std=c++17", "-Wall"),
     always_flags=_SANITIZER_FLAGS, toolchain="gxx")
 
-LANGUAGES = {language.key: language for language in (C, CPP)}
+# Java uses a separate test kit. Its build options are fixed by the runner.
+JAVA = Compiled("java", "Java", ".java", "JAVAC", "javac", "OpenJDK", (), (), "javac")
+LANGUAGES = {language.key: language for language in (C, CPP, JAVA)}
 
 
 def get(key: object) -> Compiled | None:

@@ -79,7 +79,11 @@ def write_oracle(state: ItemState, deps: Deps) -> ItemState:
                     "oracle_key": key, "oracle_py": code, "oracle_status": "written"}
         # The oracle model's own mistake (an import outside the allowlist, a function left
         # unwritten): it fixes it, since the generating model cannot change its code.
-        messages = [*messages[:2], {"role": "assistant", "content": reply.text},
+        previous = reply.text
+        if deps.language == "java":
+            previous = prompts.material("previous_answer", previous)
+            problem = prompts.material("validator_report", problem)
+        messages = [*messages[:2], {"role": "assistant", "content": previous},
                     {"role": "user", "content": f"That oracle.py has problems: {problem}. "
                                                 "Return it again with them fixed."}]
     return {**_oracle_failed(state, f"the oracle model could not implement oracle_py: "

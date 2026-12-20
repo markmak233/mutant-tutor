@@ -1,0 +1,46 @@
+[
+ {
+  "id": "rain-day-counts",
+  "knowledge_point": "Counting observations",
+  "lecture": "week1",
+  "slides": "1.1-1.2",
+  "type": "implementation",
+  "interface": "file",
+  "framework": "java",
+  "notes": "Read nonnegative integers through EOF. Print the total number of days and number of wet days, separated by one space. Include empty, all dry and mixed inputs across lines.",
+  "reason": "Reading twice in one loop would miss alternate days."
+ },
+ {
+  "id": "reset-a-gauge",
+  "knowledge_point": "Instance state",
+  "lecture": "week1",
+  "slides": "1.3-1.4",
+  "type": "completion",
+  "interface": "function",
+  "framework": "java",
+  "notes": "Implement record, total and reset on one gauge. Give the driver commands that can address two gauges. Check resets, repeated queries and independent totals.",
+  "reason": "Resetting an instance helps distinguish fields from local variables."
+ },
+ {
+  "id": "longest-dry-spell",
+  "knowledge_point": "List traversal",
+  "lecture": "week1",
+  "slides": "1.5-1.6",
+  "type": "debugging",
+  "interface": "function",
+  "framework": "java",
+  "notes": "Repair a method on an ArrayList<Integer> of nonnegative readings. Return the longest run of zeros. Cover empty lists, ties and a run at the end.",
+  "reason": "A scan that only saves a run on seeing a wet day misses a trailing run."
+ },
+ {
+  "id": "reject-negative-rain",
+  "knowledge_point": "Exceptions and state",
+  "lecture": "week1",
+  "slides": "1.3-1.8",
+  "type": "implementation",
+  "interface": "function",
+  "framework": "java",
+  "notes": "Record nonnegative amounts. Throw IllegalArgumentException before changing the total for a negative value. The driver catches it and reports rejection. Check the total before and after with JUnit.",
+  "reason": "An exception can leave an object in an inconsistent state."
+ }
+]

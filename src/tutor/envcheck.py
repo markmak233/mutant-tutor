@@ -80,6 +80,12 @@ def requires_problems(requires: Mapping[str, str], *, allow_bounds: bool = False
                                 f'"3.5"{other}')
     problems += [f"[requires] has {name} but no java, and {name} needs a JVM"
                  for name in NEEDS_JAVA if name in requires and "java" not in requires]
+    # A single JDK provides both tools. Spark-only courses still need just the JRE.
+    if compiler := requires.get("javac"):
+        if compiler not in ("17", "21"):
+            problems.append("[requires] javac must be 17 or 21")
+        if "java" in requires and requires["java"].split(".")[0] != compiler:
+            problems.append("[requires] java and javac must have the same major version")
     # gcc and g++ come from one Debian release in the test image, so they share a major.
     gcc, gxx = requires.get("gcc"), requires.get("gxx")
     if gcc and gxx and gcc.split(".")[0] != gxx.split(".")[0]:
@@ -214,6 +220,16 @@ def _check(name: str, required: str, ws: Workspace, run: Callable) -> CheckResul
             name, required, platform.python_version(),
             f"recreate .venv with Python {required}",
         )
+    if name == "javac":
+        # Query the compiler itself. A working java executable can be just a JRE.
+        try:
+            probe = (run or subprocess.run)(["javac", "-version"], capture_output=True,
+                                             text=True, timeout=10)
+            match = re.search(r"javac ([0-9.]+)", probe.stdout + probe.stderr)
+        except (OSError, subprocess.TimeoutExpired):
+            match = None
+        return CheckResult(name, required, match[1] if match else None,
+                           f"install OpenJDK {required} or build the Java course image")
     if name == "java":
         return CheckResult(
             name, required, _java_version(run), f"set JAVA_HOME in .env to a JDK {required}"

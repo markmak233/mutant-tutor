@@ -39,4 +39,6 @@ from tutor.doctor_languages.c import DOCTOR as C  # noqa: E402
 from tutor.doctor_languages.cpp import DOCTOR as CPP  # noqa: E402
 from tutor.doctor_languages.python import DOCTOR as PYTHON  # noqa: E402
 
-DOCTORS = {part.key: part for part in (PYTHON, C, CPP)}
+# The JVM has no C sanitizer checks. Smoke still needs the course image.
+JAVA = LanguageDoctor("java", "station-peak-java", validation_needs_container=True)
+DOCTORS = {part.key: part for part in (PYTHON, C, CPP, JAVA)}

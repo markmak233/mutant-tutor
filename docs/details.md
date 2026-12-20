@@ -65,7 +65,7 @@ Two interfaces, mixed in every batch:
 - **File-level**: write a program in the shape course assignments use (`run(inputPath, outputPath)`),
   read messy input files, write `part-*` output in an exact format. Ships a `sample_input/`.
 
-Nine synthetic examples live in [`examples/`](../examples/): `station-longest-rise` (plain Python,
+Ten synthetic examples live in [`examples/`](../examples/): `station-longest-rise` (plain Python,
 no framework), `station-average-rdd` (function-level), `station-max-file` (file-level Spark RDD),
 `station-monthly-df` (DataFrame, one ordered output file, a command-line parameter),
 `station-condition-share` (MRJob on a local Hadoop: order inversion, where a mutant that forgets
@@ -78,8 +78,9 @@ output happens to be right. C is validated only in a container (`pytest -m docke
 two). Two more are in C++, tested the same way: `station-rain-summary-cpp` (a whole program on
 standard input) and `station-recent-readings-cpp` (a class that owns an array: the learner
 writes its member functions, declared in a given `student.h` and called by a given
-`driver.cpp`). A course becomes a C++ course on its Environment page ("Add a language");
-no real model has written a C++ exercise yet.
+`driver.cpp`). The Java preview adds [station-peak-java](../examples/station-peak-java/).
+JUnit checks independent objects and an input driver checks the running peak against
+a separate Python specification. Choose the language on the Environment page.
 
 
 ## How exercises are generated
@@ -129,10 +130,9 @@ the oracle wrote 19 of 19 usable oracles in 9 s each. Samples are small; the ful
 
 ## Try it on the demo courses
 
-[`examples/lectures/`](../examples/lectures/) holds the lectures of two short synthetic
-workshops, written for this repository: plain Python (five weeks) and C (three weeks). They
-are the courses in every screenshot here, so the whole path can be shown, and tried, without
-a course of your own.
+[`examples/lectures/`](../examples/lectures/) holds four synthetic workshops. The screenshots
+use Python and C. You can also try C++ or the [Java preview](../examples/lectures/README.md#java-preview).
+Java uses JUnit 5 with OpenJDK 17 or 21 and requires Docker.
 
 1. `tutor gui`, then "New course" for each workshop. The C one declares C and the container
    on its Environment page, which proposes the flags the lectures compile with.
@@ -672,9 +672,9 @@ Phase numbers match `docs/design/roadmap.md`.
   sanitizers, held-out checks of the learner's own code); the first real batch, 5 exercises,
   came out 5 of 5 VALID, 4 of them after one repair round; C++ is built on C's path against
   synthetic lectures and a course can declare it; its regression set of ten items ran
-  twice with real models (2026-12-07: 9, then 10 VALID), no course's batch yet; then
-  Java, when a
-  course needs it (the order is in design/execution.md, "Languages in the plan")
+  twice with real models (2026-12-07: 9, then 10 VALID), no course's batch yet.
+  Java supports methods and single-file programs. Its generation tests use stand-in
+  replies. Real-model batch results are still pending.
 - **7** ✅ Local GUI, built ahead of 6: a web app on the CLI's functions, localhost only;
   solving stays in the IDE. The pages, Open in VS Code, background tasks, generation with
   the plan approved in the page, lectures (PDFs, web pages, a whole folder to tick from), a

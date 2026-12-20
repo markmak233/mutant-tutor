@@ -1,4 +1,4 @@
-"""The regression sets in examples/regression/: plan items a C or C++ course can generate
+"""The regression sets in examples/regression/: plan items a C, C++ or Java course can generate
 from.
 
 A set is a fixed list of plan items over a language's synthetic lectures
@@ -26,7 +26,7 @@ from tutor.graph.languages import PROFILES  # noqa: E402
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 # Each set: its file and lectures folder (one name), and the language whose plan it is.
-SETS = {"c-workshop": "c", "cpp-workshop": "cpp"}
+SETS = {"c-workshop": "c", "cpp-workshop": "cpp", "java-workshop": "java"}
 each_set = pytest.mark.parametrize("name", SETS)
 
 

@@ -209,7 +209,9 @@ _E_LINE = re.compile(r"^E +(?:AssertionError: )?(line \d+: .*)$", re.M)
 def written_test(example: Example, source: str) -> str:
     """The text of the test file for `example`, building the program from `source`
     (student.c or student.cpp, which the reference is copied in as)."""
-    return _TEST.format(source=source, stdin=example.stdin, shown=list(example.shown))
+    # Java exposes the same stdin and lines interface, compiled by javac.
+    template = _TEST.replace("testkit_c", "testkit_java") if source == "student.java" else _TEST
+    return template.format(source=source, stdin=example.stdin, shown=list(example.shown))
 
 
 def applies(ex: ExerciseFiles) -> Example | str:

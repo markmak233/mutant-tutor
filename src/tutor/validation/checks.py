@@ -262,6 +262,15 @@ def check_safety(ex: ExerciseFiles) -> RuleResult:
     for name, path in files.items():
         found += [f"{name} {hazard}"
                   for hazard in find_hazards(path.read_text(encoding="utf-8"), allowed)]
+    if ex.language == "java":
+        # Require the bridge in every saved exercise as well as in fresh drafts.
+        from tutor.testkit_java import BRIDGE
+        if (ex.exercise_dir / "test_student.py").read_text(encoding="utf-8") != BRIDGE:
+            found.append("Java needs the tutor JUnit bridge in test_student.py")
+        if "Checks.java" not in copied:
+            found.append("missing Checks.java")
+        if ("driver.java" in copied) != (ex.metadata["interface"] == "function"):
+            found.append("driver.java is required only for a Java function exercise")
     if c:
         # An `#include "..."` may name a file the run puts beside the code: the exercise's own
         # top-level files and student.c (student.cpp).

@@ -12,7 +12,8 @@ import zipfile
 from pathlib import Path
 
 ROOT_FILES = ("pyproject.toml", "setup.py", "build_support.py", "README.md", "LICENSE")
-SUFFIXES = {".py", ".pyi", ".c", ".h", ".md", ".json", ".txt", ".csv", ".html", ".css", ".js"}
+SUFFIXES = {".py", ".pyi", ".c", ".java", ".h", ".md", ".json", ".txt", ".csv", ".html",
+            ".css", ".js"}
 
 
 def public_files(root: Path):

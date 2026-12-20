@@ -49,7 +49,7 @@ def test_a_course_declaring_two_compiled_languages_is_told_to_keep_one():
 
 @pytest.mark.parametrize(("languages_table", "says"), [
     ({"rust": {}},
-     "[languages.rust]: rust is not supported yet (exercises can be in Python, C or C++)"),
+     "[languages.rust]: rust is not supported yet (exercises can be in Python, C, C++ or Java)"),
     ({"c": {"compiler": "clang"}}, "[languages.c]: unknown key compiler (known: flags)"),
     ({"c": {"flags": "-Wall"}}, "[languages.c] flags must be a list of compiler options"),
     ({"c": "yes"}, "[languages.c] must be a table"),
@@ -69,22 +69,22 @@ def test_the_cpp_compiler_under_another_name_and_a_build_tool_are_told_what_to_w
     assert requires_problems({"gxx": "14"}) == []
 
 
-@pytest.mark.parametrize("name", ["javac", "rustc", "node", "Cargo"])
+@pytest.mark.parametrize("name", ["rustc", "swift", "node", "Cargo"])
 def test_a_toolchain_of_a_language_not_supported_is_not_taken_for_a_pip_package(name):
-    """javac would be a pip install that fails, which does not say why."""
+    """rustc would be a pip install that fails, which does not say why."""
     [problem] = requires_problems({name: "1"})
-    assert "not supported yet (exercises can be in Python, C or C++)" in problem
+    assert "not supported yet (exercises can be in Python, C, C++ or Java)" in problem
     assert languages.toolchain_problem("pyspark") is None
 
 
 def test_the_check_reports_a_language_not_supported_and_a_toolchain_entry(tmp_path):
-    ws = Workspace(root=tmp_path, course="x", requires={"javac": "17"}, lecture_dir=tmp_path,
-                   languages={"java": {}})
-    javac, language = check_workspace(ws)
-    assert (javac.ok, javac.found) == (False, None)
-    assert javac.hint.startswith("[requires] javac is a Java toolchain")
+    ws = Workspace(root=tmp_path, course="x", requires={"rustc": "17"}, lecture_dir=tmp_path,
+                   languages={"rust": {}})
+    rustc, language = check_workspace(ws)
+    assert (rustc.ok, rustc.found) == (False, None)
+    assert rustc.hint.startswith("[requires] rustc is a Rust toolchain")
     assert (language.name, language.ok) == ("languages", False)
-    assert "java is not supported yet" in language.hint
+    assert "rust is not supported yet" in language.hint
 
 
 def test_the_workspace_keeps_its_languages_table(tmp_path):

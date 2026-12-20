@@ -329,13 +329,14 @@ def test_dispatch_preserves_test_and_unknown_commands(monkeypatch):
     assert exc.value.code == 2
 
 
-@pytest.mark.parametrize("declaration", ['[languages.java]\n', '[requires]\njavac = "17"\n'])
+@pytest.mark.parametrize("declaration", ['[languages.rust]\n', '[requires]\nrustc = "17"\n'])
 def test_unsupported_declarations_are_reported_once(tmp_path, rig, capsys, monkeypatch,
                                                   declaration):
     root = course(tmp_path, declarations=declaration)
     # Include envcheck's duplicate so the diagnostic must deduplicate across C1 and C4 too.
-    problem = ("[languages.java]: java is not supported yet (exercises can be in Python, C or C++)"
-               if "languages" in declaration else envcheck.requires_problems({"javac": "17"})[0])
+    problem = ("[languages.rust]: rust is not supported yet "
+               "(exercises can be in Python, C, C++ or Java)"
+               if "languages" in declaration else envcheck.requires_problems({"rustc": "17"})[0])
     rig.requirements = [envcheck.CheckResult("unsupported", "17", None, problem)]
     assert doctor.main([str(root)], run=rig) == 1
     assert capsys.readouterr().out.count(problem) == 1

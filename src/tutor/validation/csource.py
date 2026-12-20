@@ -157,6 +157,8 @@ def spliced(source: str) -> str:
 def standard_headers(language: str = "c") -> frozenset[str]:
     """The <...> headers an exercise in `language` ("c" or "cpp") may include before the
     course allows more."""
+    if language == "java":
+        return frozenset()  # Java imports are checked separately.
     return CPP_HEADERS if language == "cpp" else C_HEADERS
 
 
@@ -196,6 +198,9 @@ def find_hazards(source: str, headers: Collection[str], local_files: Collection[
     """One message per finding, e.g. "line 3: #include <unistd.h> is not allowed".
     `headers`: the allowed <...> headers; `local_files`: the names an `#include "..."` may
     give, the exercise's own files; `language`: "c" or "cpp"."""
+    if language == "java":
+        from tutor.validation import javasource
+        return javasource.hazards(source)
     found = []
     cpp = language == "cpp"
     # Rule 5, on the text as written: a trigraph anywhere, a comment or a string included,
@@ -262,6 +267,9 @@ def find_violations(source: str, constraints: Mapping[str, list],
                     language: str = "c") -> list[str]:
     """Rule api for C and C++: one message per violation, e.g. "line 12: uses qsort"; empty
     when the code keeps `constraints` (schema.CConstraints)."""
+    if language == "java":
+        from tutor.validation import javasource
+        return javasource.violations(source, constraints)
     unknown = set(constraints) - {"forbidden_calls", "required_definitions"}
     if unknown:
         return [f"unknown constraint key(s) for C: {', '.join(sorted(unknown))}"]
@@ -280,6 +288,9 @@ def defines(toks: list[Token] | str, language: str = "c") -> set[str]:
     a body `{` (a declaration ends with `;` instead). In C++ (`language="cpp"`) also a
     member function, by its own name (`add` for `void Trip::add(int km) {`), wherever it is
     defined: see _defines_cpp."""
+    if language == "java" and isinstance(toks, str):
+        from tutor.validation import javasource
+        return javasource.defines(toks)
     if isinstance(toks, str):
         toks = tokens(toks, language)
     if language == "cpp":
