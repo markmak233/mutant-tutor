@@ -39,6 +39,7 @@ the language with "c", and csource.py reads the code as C++.
 from __future__ import annotations
 
 import ast
+import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -262,6 +263,16 @@ def check_safety(ex: ExerciseFiles) -> RuleResult:
     for name, path in files.items():
         found += [f"{name} {hazard}"
                   for hazard in find_hazards(path.read_text(encoding="utf-8"), allowed)]
+    if ex.language == "sql":
+        # Parse declarations as data only. SQL preparation always happens in Docker.
+        from tutor.testkit_sql import BRIDGE, check_files
+        if (ex.exercise_dir / "test_student.py").read_text(encoding="utf-8") != BRIDGE:
+            found.append("SQL needs the tutor fixture bridge in test_student.py")
+        try:
+            check_files(*(json.loads(copied[name].read_text(encoding="utf-8"))
+                          for name in ("tables.json", "cases.json")))
+        except (KeyError, OSError, ValueError, RecursionError) as error:
+            found.append(f"invalid SQL fixtures: {error}")
     if ex.language == "java":
         # Require the bridge in every saved exercise as well as in fresh drafts.
         from tutor.testkit_java import BRIDGE
@@ -302,6 +313,9 @@ def check_main(ex: ExerciseFiles, timeout_s: float) -> RuleResult:
     """Rule main: what a student types first, `python student.py`, does something.
     Static for both interfaces; a function exercise's reference is also run (no arguments,
     in a temp copy), since its main block calls the student's function on the example."""
+    if ex.language == "sql":
+        return RuleResult("main", "runs on its own", Status.NOT_APPLICABLE,
+                          "SQLite executes a query on the supplied tables", 0.0)
     if ex.compiled:
         return _check_main_c(ex)
     standalone = ex.metadata.get("standalone")

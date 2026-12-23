@@ -35,6 +35,9 @@ from tutor.graph.state import (
     JavaExerciseDraft,
     JavaPlanItem,
     PlanItem,
+    SQLBatchPlan,
+    SQLExerciseDraft,
+    SQLPlanItem,
 )
 from tutor.question import question_source
 
@@ -79,7 +82,11 @@ CPP = Profile("cpp", CppPlanItem, CppBatchPlan, CppExerciseDraft,
 JAVA = Profile("java", JavaPlanItem, JavaBatchPlan, JavaExerciseDraft,
                JavaBatchPlan.model_json_schema(), JavaExerciseDraft.model_json_schema(),
                "student_java", ".java", "reference_java", "driver_java")
-PROFILES = {profile.name: profile for profile in (PYTHON, C, CPP, JAVA)}
+# SQL shares the single-source layout and has no driver or compiler options.
+SQL = Profile("sql", SQLPlanItem, SQLBatchPlan, SQLExerciseDraft,
+              SQLBatchPlan.model_json_schema(), SQLExerciseDraft.model_json_schema(),
+              "student_sql", ".sql", "reference_sql")
+PROFILES = {profile.name: profile for profile in (PYTHON, C, CPP, JAVA, SQL)}
 
 
 def profile_of_draft(draft: BaseModel) -> Profile:

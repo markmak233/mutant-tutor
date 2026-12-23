@@ -174,7 +174,7 @@ def test_a_run_sections_commands_stay_as_written_in_the_markdown_layout(tmp_path
 
 
 def test_the_examples_how_to_run_is_what_the_code_writes_now(tmp_path):
-    """The repository's ten examples keep their committed "How to run", line for line."""
+    """The repository's eleven examples keep their committed "How to run", line for line."""
     from tutor import compiled
 
     examples = Path(__file__).resolve().parents[1] / "examples"
@@ -192,7 +192,7 @@ def test_the_examples_how_to_run_is_what_the_code_writes_now(tmp_path):
         committed = (exercise / "question.md").read_text(encoding="utf-8")
         assert written == committed.split("## How to run")[1], exercise.parent.name
         checked += 1
-    assert checked == 10
+    assert checked == 11
 
 
 def test_a_draft_question_has_no_how_to_run(tmp_path):

@@ -75,7 +75,7 @@ PROMPT_VERSION = 5  # 5: slides first, the exercise's pages named apart (2026-11
 C_PROMPT_VERSION = 1  # 1: the first C prompt, material between tags (2026-12-05)
 CPP_PROMPT_VERSION = 1  # 1: the first C++ prompt, after C's (2026-12-06)
 # Each compiled language's version, by its key; part of that language's hash only.
-_COMPILED_VERSIONS = {"c": C_PROMPT_VERSION, "cpp": CPP_PROMPT_VERSION, "java": 1}
+_COMPILED_VERSIONS = {"c": C_PROMPT_VERSION, "cpp": CPP_PROMPT_VERSION, "java": 1, "sql": 1}
 MAX_TOKENS = 4_000  # four short points
 RETRIES = 2  # more replies after the first, each told what was wrong with the last
 REPORT_FILE = "quality.json"  # in solutions/<id>/, next to validation.json
@@ -195,6 +195,9 @@ def gather(batch_dir: Path, exercise_id: str, workspace: Path,
               for path in sorted(exercise.iterdir())
               if path.suffix in (suffix, ".h") and path.name != f"student{suffix}"}
              if compiled.get(language) else {})
+    if language == "sql" and (exercise / "tables.json").is_file():
+        # Only the schema is part of the task. Keep fixture answers out.
+        given["tables.json"] = (exercise / "tables.json").read_text(encoding="utf-8")
     manifest = batch_dir / "manifest.json"
     mode = (json.loads(manifest.read_text(encoding="utf-8")).get("mode", "learn")
             if manifest.is_file() else "learn")
@@ -315,7 +318,13 @@ The learner implements class Student in student.java. JUnit checks its behaviour
 A supplied driver adapts methods to stdin and stdout for differential tests.
 Check whether the question specifies state changes, boundaries and object lifetime.
 """ + _BOUNDARY + _RETURN
-_SYSTEMS = {"c": C_SYSTEM, "cpp": CPP_SYSTEM, "java": JAVA_SYSTEM}
+# Preserve the calibrated rubric and identify the SQLite contract explicitly.
+SQL_SYSTEM = SYSTEM[:-len(_RETURN)] + """
+The learner writes one read-only SQLite query in student.sql. Check the question
+against tables.json and the reference, including NULLs, duplicate rows, output
+aliases and whether the requested ordering resolves ties.
+""" + _BOUNDARY + _RETURN
+_SYSTEMS = {"c": C_SYSTEM, "cpp": CPP_SYSTEM, "java": JAVA_SYSTEM, "sql": SQL_SYSTEM}
 
 
 def system_prompt(language: str) -> str:

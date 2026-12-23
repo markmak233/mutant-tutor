@@ -1,4 +1,4 @@
-"""The regression sets in examples/regression/: plan items a C, C++ or Java course can generate
+"""The regression sets in examples/regression/: plan items a C, C++, Java or SQL course can generate
 from.
 
 A set is a fixed list of plan items over a language's synthetic lectures
@@ -26,7 +26,8 @@ from tutor.graph.languages import PROFILES  # noqa: E402
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 # Each set: its file and lectures folder (one name), and the language whose plan it is.
-SETS = {"c-workshop": "c", "cpp-workshop": "cpp", "java-workshop": "java"}
+SETS = {"c-workshop": "c", "cpp-workshop": "cpp", "java-workshop": "java",
+        "sql-workshop": "sql"}
 each_set = pytest.mark.parametrize("name", SETS)
 
 
@@ -77,7 +78,9 @@ def test_the_set_covers_what_its_exercises_differ_in(name):
     # Both shapes (a whole program, functions with a given driver) and every lecture: the
     # prompts treat the two shapes differently, and week 3 is where malloc (C) and classes
     # that own memory (C++) come in.
-    assert {item.interface for item in items} == {"file", "function"}
+    # SQL has a single query interface, with data supplied by the runner.
+    expected = {"query"} if SETS[name] == "sql" else {"file", "function"}
+    assert {item.interface for item in items} == expected
     assert {item.lecture for item in items} == set(_labels(name))
     # More than one exercise type, so a prompt change that breaks one type shows.
     assert len({item.type for item in items}) >= 2

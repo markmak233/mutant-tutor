@@ -109,8 +109,9 @@
     <tbody>
     {% for row in ls.rows %}
       <tr>
-        <td><strong>{{ row.language.title }}</strong>{% if row.language.toolchain != row.language.key %} <span class="muted">{{ row.language.toolchain }}</span>{% endif %}</td>
-        <td><input type="text" name="version:{{ row.language.toolchain }}" value="{{ row.version }}" aria-label="{{ _('Version of %(name)s', name=row.language.title) }}" autocomplete="off" spellcheck="false"></td>
+        <td><strong>{{ row.language.title }}</strong>{% if row.language.toolchain and row.language.toolchain != row.language.key %} <span class="muted">{{ row.language.toolchain }}</span>{% endif %}</td>
+        {# SQLite ships with Python, so there is no separate package to pin. #}
+        <td>{% if not row.language.toolchain %}{{ _("Included with Python") }}{% else %}<input type="text" name="version:{{ row.language.toolchain }}" value="{{ row.version }}" aria-label="{{ _('Version of %(name)s', name=row.language.title) }}" autocomplete="off" spellcheck="false">{% endif %}</td>
         <td class="muted">{{ row.language.role }}</td>
         <td>{% if row.removable %}<button type="submit" class="small" formaction="{{ url_for('remove_language', name=course.folder) }}" name="language" value="{{ row.language.key }}">{{ _("Remove") }}</button>{% endif %}</td>
       </tr>

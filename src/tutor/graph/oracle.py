@@ -80,7 +80,7 @@ def write_oracle(state: ItemState, deps: Deps) -> ItemState:
         # The oracle model's own mistake (an import outside the allowlist, a function left
         # unwritten): it fixes it, since the generating model cannot change its code.
         previous = reply.text
-        if deps.language == "java":
+        if deps.language in ("java", "sql"):
             previous = prompts.material("previous_answer", previous)
             problem = prompts.material("validator_report", problem)
         messages = [*messages[:2], {"role": "assistant", "content": previous},

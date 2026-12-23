@@ -48,7 +48,7 @@ _NOT_COPIED = {STUDENT_FILE, "hints.md", "question.md", "sample_output", "__pyca
 # slow rather than wrong until it is measured; tests check every framework the format
 # allows is listed here.
 # C is light: a compile and small programs, no JVM (measured with the examples, 2026-11-07).
-LIGHT_FRAMEWORKS = frozenset({"python", "mrjob", "c", "cpp"})
+LIGHT_FRAMEWORKS = frozenset({"python", "mrjob", "c", "cpp", "sql"})
 # JUnit and the Java oracle both start JVMs and share the lower concurrency cap.
 HEAVY_FRAMEWORKS = frozenset({"pyspark-rdd", "pyspark-df", "java"})
 
@@ -101,7 +101,7 @@ class ExerciseFiles:
         compiler flags for that language, since a run in a container cannot read
         workspace.toml. Empty for Python. ValueError when the course's flags are malformed."""
         language = self.compiled
-        if language is None:
+        if language is None or language is compiled.SQL:
             return {}
         flags = course_flags(self.exercise_dir, language)
         return {C_FLAGS_ENV: json.dumps(list(language.default_flags) if flags is None
@@ -136,6 +136,10 @@ class ExerciseFiles:
             raise ExerciseError(f"{self.exercise_id} has no oracle.py / test_oracle.py")
         files = self.run_files(candidate or self.reference)
         files.pop(TEST_FILE, None)
+        if self.language == "sql":
+            # The separate oracle gets the schema and generates its own data.
+            # Keep the fixed cases and expected results out of its temp folder.
+            files.pop("cases.json", None)
         files[ORACLE_FILE] = self.oracle
         files[ORACLE_TEST_FILE] = self.oracle_test
         return files

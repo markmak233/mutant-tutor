@@ -43,7 +43,10 @@ LECTURES = sorted(ROOT.glob("*/*.html"))
 C_LECTURES = [p for p in LECTURES if p.parent.name.startswith("c-")]
 CPP_LECTURES = [p for p in LECTURES if p.parent.name.startswith("cpp-")]
 JAVA_LECTURES = [p for p in LECTURES if p.parent.name.startswith("java-")]
-PYTHON_LECTURES = [p for p in LECTURES if p not in C_LECTURES + CPP_LECTURES + JAVA_LECTURES]
+# A SQL transcript runs inside the course image in test_sql.py.
+SQL_LECTURES = [p for p in LECTURES if p.parent.name.startswith("sql-")]
+OTHER = C_LECTURES + CPP_LECTURES + JAVA_LECTURES + SQL_LECTURES
+PYTHON_LECTURES = [p for p in LECTURES if p not in OTHER]
 # How many sections each lecture is written in: one per <h2>, the page title joining the first.
 SECTIONS = 8
 needs_cc = pytest.mark.skipif(host_problem() is not None, reason=str(host_problem()))
@@ -86,6 +89,8 @@ class _Blocks(HTMLParser):
                 self._kind = "cpp"
             elif "language-java" in classes:
                 self._kind = "java"
+            elif "language-sql" in classes:
+                self._kind = "sql"
 
     def handle_endtag(self, tag):
         if tag == "pre" and self._kind:
@@ -111,7 +116,7 @@ def _lines(text: str) -> list[str]:
 
 def test_there_are_lectures_to_check():
     # A moved folder would otherwise turn every test below into zero cases, silently.
-    assert JAVA_LECTURES
+    assert JAVA_LECTURES and SQL_LECTURES
     assert len(PYTHON_LECTURES) >= 3 and len(C_LECTURES) >= 3 and len(CPP_LECTURES) >= 3
 
 
@@ -129,7 +134,7 @@ def test_a_lecture_reads_into_its_sections(path):
 
 
 # The kinds of block that are code to run.
-CODE = {"python", "raises", "c", "cpp", "java"}
+CODE = {"python", "raises", "c", "cpp", "java", "sql"}
 
 
 @pytest.mark.parametrize("path", LECTURES, ids=_id)

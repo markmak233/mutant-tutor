@@ -1,0 +1,11 @@
+{
+  "id": "station-totals-sql",
+  "title": "Rainfall by station",
+  "topic": "Grouping after an outer join",
+  "type": "implementation",
+  "interface": "query",
+  "language": "sql",
+  "framework": "sql",
+  "difficulty": "easy",
+  "source": "synthetic"
+}

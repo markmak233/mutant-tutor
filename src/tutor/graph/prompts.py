@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from tutor.graph.prompt_parts import LanguagePrompts, c, cpp, java, python
+from tutor.graph.prompt_parts import LanguagePrompts, c, cpp, java, python, sql
 from tutor.graph.state import PlanItem
 from tutor.llm import Prompt
 from tutor.project_source import examples as public_examples
@@ -25,7 +25,8 @@ from tutor.validation.safety import CORE_IMPORTS
 
 # Each language's parts, by the name its graph/languages.py Profile has.
 LANGUAGES: dict[str, LanguagePrompts] = {"python": python.PROMPTS, "c": c.PROMPTS,
-                                         "cpp": cpp.PROMPTS, "java": java.PROMPTS}
+                                         "cpp": cpp.PROMPTS, "java": java.PROMPTS,
+                                         "sql": sql.PROMPTS}
 
 EXAMPLES = public_examples()
 # The example shown for each (framework, interface): the closest hand-made, validated
@@ -171,7 +172,7 @@ def example(framework: str, interface: str) -> str:
         # Only the exercise's own files: not caches, not hidden files such as macOS's
         # .DS_Store (binary, git-ignored, so absent in CI but present on a Mac).
         # The Java runner inserts the fixed pytest bridge itself.
-        if framework == "java" and path.name == "test_student.py":
+        if framework in ("java", "sql") and path.name == "test_student.py":
             continue
         if (not path.is_file() or "__pycache__" in rel.parts
                 or any(part.startswith(".") for part in rel.parts)

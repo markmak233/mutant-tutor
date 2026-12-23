@@ -122,6 +122,9 @@ NOTICES = {
                              ".vscode/c_cpp_properties.json (the file before is "
                              "workspace.toml.bak). Check C's settings below; its tests need the "
                              "container and a test image with gcc: steps 3 and 4.")),
+    # SQL is included with the image's Python.
+    "language-added-sql": ("ok", N_("SQL added. Choose the container and build its image.")),
+    "language-removed-sql": ("ok", N_("Removed SQL exercises from this course.")),
     # Java uses the language list's version field and no C editor settings.
     "language-added-java": ("ok", N_("Java added. Choose the container and build its image "
                                      "with OpenJDK and JUnit in steps 3 and 4.")),

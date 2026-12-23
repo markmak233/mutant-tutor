@@ -1,0 +1,8 @@
+{
+  "tables": {
+    "stations": [["id", "INTEGER"]],
+    "readings": [["station_id", "INTEGER"], ["mm", "INTEGER"]]
+  },
+  "columns": ["id", "total"],
+  "ordered": true
+}

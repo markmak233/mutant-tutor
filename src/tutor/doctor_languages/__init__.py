@@ -41,4 +41,6 @@ from tutor.doctor_languages.python import DOCTOR as PYTHON  # noqa: E402
 
 # The JVM has no C sanitizer checks. Smoke still needs the course image.
 JAVA = LanguageDoctor("java", "station-peak-java", validation_needs_container=True)
-DOCTORS = {part.key: part for part in (PYTHON, C, CPP, JAVA)}
+# Smoke validates the same fixed fixture runner used for learner attempts.
+SQL = LanguageDoctor("sql", "station-totals-sql", validation_needs_container=True)
+DOCTORS = {part.key: part for part in (PYTHON, C, CPP, JAVA, SQL)}

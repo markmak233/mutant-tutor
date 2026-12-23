@@ -43,7 +43,7 @@ _EXAMPLES = {"c": ("-Wall -std=c99", "unistd.h or sys/stat.h"),
              "cpp": ("-Wall -std=c++17", "filesystem or sys/stat.h")}
 # The compiler in the test image, as the page names it (the record's `compiler` is the
 # command run on this machine: cc, c++).
-IMAGE_COMPILER = {"c": "gcc", "cpp": "g++", "java": "javac"}
+IMAGE_COMPILER = {"c": "gcc", "cpp": "g++", "java": "javac", "sql": "SQLite"}
 
 
 @dataclass(frozen=True)
@@ -107,6 +107,28 @@ def save_language(course: Course, key: str, on: bool, flags_text: str, headers_t
         return [_("%(other)s is this course's language, and a course has one compiled "
                   "language: remove %(other)s before adding %(language)s.")
                 % {"other": other.title, "language": language.title}]
+    if key == "sql":
+        # The Python image already contains SQLite. Keep all package versions
+        # and the owner's editor settings intact on both add and removal.
+        if flags_text or headers_text:
+            return ["SQL has no compiler flags or headers."]
+        tables = dict(data.get("languages", {}))
+        if on:
+            tables[key] = {}
+        else:
+            tables.pop(key, None)
+
+        def change_sql(doc):
+            if on:
+                if "languages" not in doc:
+                    doc["languages"] = tomlkit.table(is_super_table=True)
+                doc["languages"]["sql"] = tomlkit.table()
+            elif "sql" in doc.get("languages", {}):
+                del doc["languages"]["sql"]
+                if not doc["languages"]:
+                    del doc["languages"]
+
+        return toml_edit.edit_tables(course.workspace.root, change_sql, {"languages": tables})
     if key == "java":
         # No C editor file, header list or options. Keep an existing JVM requirement
         # when adding/removing Java on a Spark course.
@@ -254,7 +276,7 @@ def toolchains(course: Course) -> set[str]:
     """The [requires] names the language list shows (python, and gcc for a C course or gxx
     for a C++ one), which
     the packages-and-tools list leaves out and keeps as they are when it is saved."""
-    return {lang.toolchain for lang in languages.course_languages(_data(course))}
+    return {lang.toolchain for lang in languages.course_languages(_data(course)) if lang.toolchain}
 
 
 def package_rows(course: Course) -> list[tuple[str, str]]:
@@ -294,7 +316,7 @@ def add_language(course: Course, key: str) -> list[str]:
     list."""
     if key not in languages.SUPPORTED:
         return [_("%(key)r is not a language that can be added.") % {"key": key}]
-    if key == "java":
+    if key in ("java", "sql"):
         return save_language(course, key, True, "", "")
     view = language_view(course, key)
     return save_language(course, key, True, view.flags, view.headers)

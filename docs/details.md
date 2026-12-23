@@ -65,7 +65,7 @@ Two interfaces, mixed in every batch:
 - **File-level**: write a program in the shape course assignments use (`run(inputPath, outputPath)`),
   read messy input files, write `part-*` output in an exact format. Ships a `sample_input/`.
 
-Ten synthetic examples live in [`examples/`](../examples/): `station-longest-rise` (plain Python,
+Eleven synthetic examples live in [`examples/`](../examples/): `station-longest-rise` (plain Python,
 no framework), `station-average-rdd` (function-level), `station-max-file` (file-level Spark RDD),
 `station-monthly-df` (DataFrame, one ordered output file, a command-line parameter),
 `station-condition-share` (MRJob on a local Hadoop: order inversion, where a mutant that forgets
@@ -80,7 +80,10 @@ standard input) and `station-recent-readings-cpp` (a class that owns an array: t
 writes its member functions, declared in a given `student.h` and called by a given
 `driver.cpp`). The Java preview adds [station-peak-java](../examples/station-peak-java/).
 JUnit checks independent objects and an input driver checks the running peak against
-a separate Python specification. Choose the language on the Environment page.
+a separate Python specification. The SQL example
+[station-totals-sql](../examples/station-totals-sql/exercise/question.md) joins and groups
+tables of rainfall readings, including stations with no measurements.
+Choose the language on the Environment page.
 
 
 ## How exercises are generated
@@ -130,9 +133,10 @@ the oracle wrote 19 of 19 usable oracles in 9 s each. Samples are small; the ful
 
 ## Try it on the demo courses
 
-[`examples/lectures/`](../examples/lectures/) holds four synthetic workshops. The screenshots
+[`examples/lectures/`](../examples/lectures/) holds five synthetic workshops. The screenshots
 use Python and C. You can also try C++ or the [Java preview](../examples/lectures/README.md#java-preview).
-Java uses JUnit 5 with OpenJDK 17 or 21 and requires Docker.
+Java uses JUnit 5 with OpenJDK 17 or 21 and requires Docker. The
+[SQL workshop](../examples/lectures/README.md#sql-preview) uses SQLite in Docker.
 
 1. `tutor gui`, then "New course" for each workshop. The C one declares C and the container
    on its Environment page, which proposes the flags the lectures compile with.

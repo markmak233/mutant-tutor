@@ -96,10 +96,10 @@ container for isolation is fine; deploying the tool as a service is not.
 - Public demo corpus for RAG: Apache Spark documentation (Apache 2.0). Same code, different data source.
 - Exercises generated from lectures are private by default; only hand-written synthetic examples go in `examples/`.
   `examples/lectures/` holds synthetic lectures (owner, 2026-11-18): short workshops
-  in Python (five weeks), C and C++ (three weeks each) and Java (one week). The
+  in Python (five weeks), C and C++ (three weeks each), Java and SQL (one week each). The
   workshops use original material under the repository's licence so screenshots and a
   public walk-through can show a whole course. Tests compare runnable examples with
-  the output shown. Java runs in Docker. C and C++ use the local compiler with sanitizers.
+  the output shown. Java and SQL run in Docker. C and C++ use the local compiler with sanitizers.
   Exercises generated from them stay in the workspace all the same; a screenshot of one
   may be published. Screenshots live in `docs/images/` and are taken only on these demo
   courses, in a courses folder of their own (`tutor gui --root`), so that no page lists a

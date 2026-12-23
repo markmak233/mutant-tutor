@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Reporting rainfall</title></head>
+<body>
+<h1>Reporting rainfall with SQLite</h1>
+<h2>Rows and columns</h2>
+<p>The stations table has a unique integer id for each station. The readings
+table has station_id and mm, both integers. A station may send many reports.
+Each reading has a station. A missing measurement is stored as NULL.</p>
+<h2>Filtering rows</h2>
+<p>SELECT chooses output columns. FROM names the source table. WHERE keeps
+only rows whose condition is true. With mm &gt; 0 the dry days and missing
+measurements drop out. Use IS NULL to find missing values.</p>
+<h2>Duplicates and sorting</h2>
+<p>SELECT preserves repeated results. SELECT DISTINCT removes duplicates.
+ORDER BY mm DESC, station_id ASC sorts heavier falls first and breaks ties
+by station id. Add an output alias with AS when a report needs a new name.</p>
+<h2>Grouping readings</h2>
+<p>GROUP BY forms one group per distinct combination of grouping columns.
+SUM ignores NULL. COUNT(*) counts rows while COUNT(mm) counts known values.
+The example uses WITH and VALUES to supply its own input table.</p>
+<pre><code class="language-sql">WITH samples(station_id, mm) AS (
+  VALUES (2, 4), (1, 0), (2, NULL), (2, 4)
+)
+SELECT station_id, COUNT(*) AS days, COUNT(mm) AS known
+FROM samples
+GROUP BY station_id
+ORDER BY station_id;</code></pre>
+<pre class="output">1 1 1
+2 3 2</pre>
+<h2>Filtering groups</h2>
+<p>HAVING tests a completed group. HAVING COUNT(mm) &gt;= 2 keeps groups with
+at least two known measurements. A WHERE condition runs before grouping and
+can change which rows contribute to each count.</p>
+<h2>Matching tables</h2>
+<p>FROM stations AS s JOIN readings AS r ON s.id = r.station_id pairs a station
+with each of its readings. A station with no match contributes no rows. Use
+s.id to distinguish the station identifier from other columns.</p>
+<h2>Keeping unmatched stations</h2>
+<p>LEFT JOIN keeps every station on the left. A station with no match gets a
+single row with NULL on the right. COUNT(r.station_id) counts actual matches.
+SUM of entirely missing values gives NULL. COALESCE(value, 0) supplies a zero
+for a missing value.</p>
+<h2>Queries inside queries</h2>
+<p>A query can supply an intermediate table. WITH report AS (SELECT ...)
+names a result for a following SELECT. A scalar subquery such as
+(SELECT AVG(mm) FROM readings) supplies one value for comparison.
+An average of no known values is NULL, so no comparison with it is true.</p>
+</body></html>

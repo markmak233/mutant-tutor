@@ -59,7 +59,10 @@ CPP = Compiled(
 
 # Java uses a separate test kit. Its build options are fixed by the runner.
 JAVA = Compiled("java", "Java", ".java", "JAVAC", "javac", "OpenJDK", (), (), "javac")
-LANGUAGES = {language.key: language for language in (C, CPP, JAVA)}
+# SQLite prepares the statement inside the course image. It shares the
+# container-only source layout but has no external compiler or version field.
+SQL = Compiled("sql", "SQL", ".sql", "", "", "SQLite bundled with Python", (), (), "")
+LANGUAGES = {language.key: language for language in (C, CPP, JAVA, SQL)}
 
 
 def get(key: object) -> Compiled | None:

@@ -851,9 +851,24 @@ themselves, so a cheap layer comes first and a stronger one later.
       oracle compares the output of Student or Driver using a fresh JVM per input.
       Java counts as heavy for concurrency limits. See examples/lectures/java-workshop
       and examples/regression/java-workshop.json for the reproducible trial.
-  - SQL: `sqlite3` from Python's standard library, no compiler; sqlglot can allow only the
-    statements an exercise needs; a course on another dialect (PostgreSQL) needs that server
-    in the container.
+  - SQL preview. An empty `[languages.sql]` table selects a SQLite course. It shares
+    the single-source layout and Docker requirement of the compiled languages.
+    Python's standard library supplies SQLite. The course needs no separate server.
+    - The learner writes a single SELECT or WITH query in `student.sql`. The opening
+      block comment contains the question. `tables.json` declares the input columns,
+      output aliases and order requirement. `cases.json` supplies bound rows and
+      expected results. Only the schema is passed to independent solution authors.
+    - The fixed pytest bridge prepares each case separately in memory during collection.
+      SQL errors invalidate a mutant. A wrong result fails the corresponding test.
+      Compare column names in sequence and rows in sequence or as a multiset. Python
+      None represents NULL. Numeric comparisons are exact. Use integer quantities or
+      specify rounding for exercises on fractions.
+    - The static scan gives early diagnostics. Inside the container an SQLite authorizer
+      restricts reads to the supplied tables and denies writes and extension loading.
+      The runner also uses query-only mode, bound insertions, a progress handler and
+      row limits. The independent Python oracle checks generated inputs.
+    - The shipped rain report and the SQL workshop are synthetic. Generation and
+      repair prompts have no measured success rate on real models yet.
   - JavaScript and TypeScript: Node.js and the TypeScript compiler; npm packages are a supply
     chain risk, so installed from a lock file when the image is built, never per run.
   - Shell: system-level by nature (files, processes), so the high risk tier, container only;

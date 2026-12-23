@@ -8,12 +8,13 @@ reference, so that every mutant differs from it by exactly the stated change.
 
 from __future__ import annotations
 
+import json
 import operator
 from typing import Annotated, Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from tutor.schema import CMetadata, CppMetadata, JavaMetadata, Metadata
+from tutor.schema import CMetadata, CppMetadata, JavaMetadata, Metadata, SQLMetadata
 
 # Fewer planted mistakes make rule 3 a weak check; a draft keeps at least this many after
 # leaving out mutants that cannot be applied (drafts.write_draft).
@@ -196,6 +197,48 @@ class JavaExerciseDraft(_Strict):
     oracle_py: str
     test_oracle_py: str
     mutants: Annotated[list[MutantDraft], Field(min_length=MIN_MUTANTS, max_length=6)]
+
+
+# A SQL exercise supplies structured fixtures. The program owns their filenames
+# and the pytest comparison code. The independent oracle sees only the schema.
+class SQLPlanItem(PlanItem):
+    framework: Literal["sql"]
+    interface: Literal["query"]
+
+
+class SQLBatchPlan(_Strict):
+    items: Annotated[list[SQLPlanItem], Field(min_length=1)]
+
+
+class Database(_Strict):
+    tables: dict[str, list[tuple[str, Literal["INTEGER", "TEXT", "REAL"]]]]
+    columns: list[str]
+    ordered: bool
+
+
+class SQLCase(_Strict):
+    rows: dict[str, list[list[int | float | str | None]]]
+    expected: list[list[int | float | str | None]]
+
+
+class SQLExerciseDraft(_Strict):
+    diagnosis: str = ""
+    metadata: SQLMetadata
+    student_sql: str
+    database: Database
+    cases: Annotated[list[SQLCase], Field(min_length=2)]
+    hints_md: str
+    reference_sql: str
+    oracle_py: str
+    test_oracle_py: str
+    mutants: Annotated[list[MutantDraft], Field(min_length=MIN_MUTANTS, max_length=6)]
+
+    @property
+    def data_files(self) -> dict[str, str]:
+        return {"tables.json": self.database.model_dump_json(indent=2)}
+
+    def cases_json(self) -> str:
+        return json.dumps([case.model_dump() for case in self.cases], indent=2)
 
 
 class Attempt(TypedDict):

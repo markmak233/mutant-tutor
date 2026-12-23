@@ -108,6 +108,21 @@ def first_rule(source: str, output: str, constraints: dict, mode: str,
                language: str = "python") -> Hint | None:
     """The first rule that applies, or None. A forbidden API comes after the source-level
     rules (the code must parse) and before the run's errors."""
+    if language == "sql":
+        # Surface hints about the learner's query, without copying the answer.
+        from tutor.testkit_sql import hazards, violations
+        if bad := hazards(source) or violations(source, constraints):
+            return Hint("rule", "sql-shape", bad[0] if mode == "learn" else "Check SQL rules")
+        for message, idea in (("no such column", "check column names and aliases"),
+                              ("no such table", "compare table names with the schema"),
+                              ("ambiguous column", "qualify the column with its table alias"),
+                              ("syntax error", "check the clause order and punctuation"),
+                              ("interrupted", "check join conditions or recursion limits"),
+                              ("not authorized", "read only the given tables")):
+            if message in output:
+                return Hint("rule", "sql-error", message + (f": {idea}" if mode == "learn"
+                                                            else ""))
+        return None
     if language == "java":
         # Keep diagnostics tied to the learner's file, never a test or driver line.
         if error := re.search(r"student\.java:(\d+): error: ([^\n]+)", output):

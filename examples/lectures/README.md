@@ -1,11 +1,12 @@
 # Synthetic lectures for demo courses
 
-Four short workshops written for this repository.
+Five short workshops written for this repository.
 They copy no course's material and are under the repository's MIT licence, so the docs can
 show a whole course in public: lectures, a plan, generated exercises.
 
 | Course | File | Topic |
 |---|---|---|
+| `sql-workshop` | `week1.html` | filtering, groups, joins, NULLs, CTEs and subqueries |
 | `java-workshop` | `week1.html` | stdin, counters, objects, lists, exceptions and JUnit |
 | `python-workshop` | `week1.html` | values and types, strings, lists, loops, conditions |
 | | `week2.html` | tuples, dictionaries, functions, comprehensions, sorting |
@@ -22,7 +23,8 @@ show a whole course in public: lectures, a plan, generated exercises.
 Each lecture has eight sections, one per `<h2>`, which the tool reads as slides N.1 to N.8
 (`materials/html.py`). Every piece of code is followed by the output it prints, or by the
 last line of the error it raises; `tests/test_example_lectures.py` runs each Python block
-and checks each C and C++ program. `tests/test_java.py` checks Java output in Docker.
+and checks each C and C++ program. Java and SQL output is checked in Docker by
+`tests/test_java.py` and `tests/test_sql.py`.
 
 ## Using them
 
@@ -42,6 +44,34 @@ workshop and upload its files on the GUI's Lectures page (or copy the folder out
   "Languages in the plan").
 
 Exercises generated from these lectures stay in your workspace, like any course's.
+
+## SQL preview
+
+1. Create a course outside the repository. In **Environment**, add **SQL**, choose
+   the container runner and build the image. SQLite comes with Python. For manual
+   setup, merge the following tables into the course's `workspace.toml`.
+
+   ```toml
+   [languages.sql]
+
+   [isolation]
+   runner = "container"
+   ```
+
+2. Run `tutor doctor <course-folder> --smoke` with Docker running to validate the
+   [rain report exercise](../station-totals-sql/exercise/question.md) in a temporary
+   copy. This check uses no model.
+3. Upload [week1.html](sql-workshop/week1.html) on **Lectures** and plan a batch.
+   The [four regression items](../regression/sql-workshop.json) show what to practise.
+4. Open a generated exercise. Read `question.md`, inspect the column definitions
+   in `tables.json` and the examples in `cases.json`, then edit `student.sql` and run
+   `tutor test`. Keep the opening question comment.
+
+Use one read-only SQLite SELECT statement, optionally starting with WITH. Each case
+uses fresh in-memory tables. Return the named columns in order. Repeated rows count
+even when the question allows rows in any order. Use SQL NULL for missing values.
+Each input table and result can have at most 1,000 rows. Database administration,
+updates, external files and server-specific dialects are outside this preview.
 
 ## Java preview
 

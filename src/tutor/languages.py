@@ -6,8 +6,8 @@ own, which only the owner writes (the GUI's Environment page offers it), e.g.
     [languages.c]
     flags = ["-Wall", "-std=c99"]
 
-Supported besides Python: Java ([languages.java]), C and C++ ([languages.cpp]). A table for
-any other language, or a [requires] entry naming the toolchain of one (rustc, ...),
+Other languages: SQL ([languages.sql]), Java ([languages.java]), C and C++ ([languages.cpp]).
+A table for any other language, or a [requires] entry naming the toolchain of one (rustc, ...),
 is reported as not supported yet, instead of being taken for a pip package and failing
 later. The C++ compiler is `gxx` in [requires]: an entry written `g++` is told so, and a
 build tool (cmake) is refused, since the test kit compiles every exercise itself.
@@ -37,7 +37,7 @@ from pathlib import Path
 from tutor import compiled
 from tutor.testkit_c import check_flags
 
-SUPPORTED = ("c", "cpp", "java")
+SUPPORTED = ("c", "cpp", "java", "sql")
 # The keys a compiled language's table may hold: C's and C++'s are the same.
 C_KEYS = frozenset({"flags"})
 # The suffix of each language's code files: student<suffix>, skeleton<suffix>,
@@ -51,7 +51,7 @@ TOOLCHAINS = {
     "kotlinc": "Kotlin", "scalac": "Scala", "sbt": "Scala", "swift": "Swift",
     "spim": "assembly", "mars": "assembly", "rars": "assembly",
 }
-_SUPPORTED_TEXT = "exercises can be in Python, C, C++ or Java"
+_SUPPORTED_TEXT = "exercises can be in Python, C, C++, Java or SQL"
 # [requires] names that are C++'s compiler under another spelling: the table's names are
 # read as package names, where "+" has no place, so the compiler is `gxx` (as conda has it).
 _GXX_SPELLINGS = frozenset({"g++", "clang++", "c++"})
@@ -96,7 +96,9 @@ CPP = Language("cpp", "C++", "gxx", "14",
                "the exercises are written in C++, compiled by g++")
 # The JDK includes java. Keep the Spark runtime declaration independent.
 JAVA = Language("java", "Java", "javac", "21", "Java exercises with OpenJDK and JUnit 5")
-LANGUAGES = {language.key: language for language in (PYTHON, C, CPP, JAVA)}
+# SQLite comes with the image's Python. Never add it as a pip requirement.
+SQL = Language("sql", "SQL", "", "", "read-only queries on in-memory SQLite tables")
+LANGUAGES = {language.key: language for language in (PYTHON, C, CPP, JAVA, SQL)}
 
 
 def course_languages(data: Mapping) -> list[Language]:
@@ -136,6 +138,10 @@ def problems(data: Mapping) -> list[str]:
             continue
         if not isinstance(table, dict):
             found.append(f"[languages.{name}] must be a table")
+            continue
+        if name == "sql":
+            if table:
+                found.append("[languages.sql] takes no options. SQLite comes with Python.")
             continue
         if name == "java":
             # No free compiler arguments or annotation processors from a lecture.
@@ -205,7 +211,7 @@ def suggested_flags(lecture_pages: Iterable[tuple[str, str, str]], language: str
     """From (lecture, page label, text) of the cached lectures: the set of standard and
     warning flags the most compile lines of `language` ("c" or "cpp") share, in their first
     line's order; None when no line shows any."""
-    if language == "java":  # The JDK version selects all options.
+    if language in ("java", "sql"):  # No course-supplied compiler flags.
         return None
     command = _COMMANDS[language]
     # By the set of flags, so "-Wall -std=c99" and "-std=c99 -Wall" count together.

@@ -1,0 +1,180 @@
+{
+  "$defs": {
+    "SQLConstraints": {
+      "additionalProperties": false,
+      "description": "Optional syntax requirements for the reference and rule-based hints.",
+      "properties": {
+        "required_keywords": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z_]\\w*$",
+            "type": "string"
+          },
+          "title": "Required Keywords",
+          "type": "array"
+        },
+        "forbidden_keywords": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z_]\\w*$",
+            "type": "string"
+          },
+          "title": "Forbidden Keywords",
+          "type": "array"
+        }
+      },
+      "title": "SQLConstraints",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "description": "Where a workspace exercise comes from: slide footers and PDF pages, both, since\nthey differ (docs/design.md, batch-1 review).",
+      "properties": {
+        "lecture": {
+          "minLength": 1,
+          "title": "Lecture",
+          "type": "string"
+        },
+        "slides": {
+          "minLength": 1,
+          "title": "Slides",
+          "type": "string"
+        },
+        "pdf_pages": {
+          "minLength": 1,
+          "title": "Pdf Pages",
+          "type": "string"
+        },
+        "lab": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lab"
+        },
+        "assumptions": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Assumptions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "lecture",
+        "slides",
+        "pdf_pages"
+      ],
+      "title": "Source",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One SQLite result set. Its input tables and output contract live in tables.json.",
+  "properties": {
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "id": {
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "topic": {
+      "minLength": 1,
+      "title": "Topic",
+      "type": "string"
+    },
+    "type": {
+      "enum": [
+        "implementation",
+        "completion",
+        "debugging"
+      ],
+      "title": "Type",
+      "type": "string"
+    },
+    "interface": {
+      "const": "query",
+      "title": "Interface",
+      "type": "string"
+    },
+    "difficulty": {
+      "enum": [
+        "easy",
+        "medium",
+        "hard"
+      ],
+      "title": "Difficulty",
+      "type": "string"
+    },
+    "language": {
+      "const": "sql",
+      "title": "Language",
+      "type": "string"
+    },
+    "framework": {
+      "const": "sql",
+      "title": "Framework",
+      "type": "string"
+    },
+    "constraints": {
+      "$ref": "#/$defs/SQLConstraints",
+      "default": {
+        "required_keywords": [],
+        "forbidden_keywords": []
+      }
+    },
+    "timeout_s": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Timeout S"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "const": "synthetic",
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/Source"
+        }
+      ],
+      "title": "Source"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "topic",
+    "type",
+    "interface",
+    "difficulty",
+    "language",
+    "framework",
+    "source"
+  ],
+  "title": "SQLMetadata",
+  "type": "object"
+}

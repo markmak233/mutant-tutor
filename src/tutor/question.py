@@ -539,21 +539,23 @@ def markdown_run_block(location: Path, commands: list[str] | None = None,
     test_command, intro, note = _practice_help(location)
     # A compiled language's own compiler and file: cc and student.c, c++ and student.cpp.
     found = compiled.get(language)
-    if found is compiled.JAVA:
+    if found in (compiled.JAVA, compiled.SQL):
         # The shipped example has no course image of its own. Doctor copies it
         # into a scratch space and runs it with the configured Java toolchain.
         if location.resolve().is_relative_to(REPO / "examples"):
-            return ("## How to run\n\nWith a Java course image built and Docker running, "
+            return (f"## How to run\n\nWith a {found.title} course image built and Docker running, "
                     "run `tutor doctor <course> --smoke` with your course folder. "
                     "This checks the example in a temporary copy.\n")
-        # The course image owns javac and the offline JUnit console.
-        intro = "Run the JUnit tests inside the Java course image with Docker running."
+        # Both languages use the shipped pytest bridge in the course image.
+        intro = ("Run the SQLite query against the sample tables with Docker running."
+                 if found is compiled.SQL else
+                 "Run the JUnit tests inside the Java course image with Docker running.")
         test_command, note, commands = "tutor test", "", []
     default = default or (f"{found.compiler} -Wall student{found.suffix} -o program && ./program"
                           if found else "python student.py")
     # "## Run" commands are kept exactly as written, a bare one included.
     program = commands or _program_lines([], needs_arguments and not found, default)
-    if found is compiled.JAVA:
+    if found in (compiled.JAVA, compiled.SQL):
         program = []  # Never recommend a native compile in this course.
     return "\n".join([
         "## How to run", "",

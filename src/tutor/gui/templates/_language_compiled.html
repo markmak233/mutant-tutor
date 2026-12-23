@@ -8,7 +8,9 @@
    flags, header names and the lectures' lines stay as they are. #}
 {% set lv = language %}
 {# Java has no C headers, sanitizer options or editable compiler arguments. #}
-{% if lv.key == "java" %}
+{% if lv.key == "sql" %}
+<p>{{ _("Use one read-only SQLite query per exercise. Each test creates fresh tables in memory. Choose the container in step 3 and build its image in step 4.") }}</p>
+{% elif lv.key == "java" %}
 <p>{{ _("Java exercises use OpenJDK (17 or 21) and JUnit 5 in the course container. Choose the version above, then build the image in step 4.") }}</p>
 {% else %}
 {# What was typed comes back only into its own language's form. #}

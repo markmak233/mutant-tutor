@@ -110,6 +110,8 @@ def declarations(course: Course) -> list[Row]:
     """Reuse both validators and deduplicate identical messages, not language lists."""
     problems = [*languages.problems(course.data),
                 *envcheck.requires_problems(course.ws.effective_requires, allow_bounds=True)]
+    if "sql" in languages.declared(course.data) and course.runner != "container":
+        problems.append("SQL exercises need the container runner")
     # A Spark runtime alone cannot compile or run Java practice exercises.
     if "java" in languages.declared(course.data):
         if "javac" not in course.ws.effective_requires:
@@ -117,7 +119,7 @@ def declarations(course: Course) -> list[Row]:
         if course.runner != "container":
             problems.append("Java exercises need the container runner")
     return [Row("FAIL", problem,
-                "this tool generates Python, C, C++ and Java exercises only; remove it from "
+                "supported languages are Python, C, C++, Java and SQL. Remove it from "
                 "workspace.toml or wait for support" if "not supported yet" in problem else
                 "correct the declaration on the Environment page, step 1")
             for problem in dict.fromkeys(problems)]

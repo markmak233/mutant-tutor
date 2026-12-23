@@ -131,7 +131,7 @@ class Metadata(_Strict):
 # with exactly that text. A C metadata.json says "language": "c", which picks this model;
 # a C++ one says "cpp" and has the same fields (CppMetadata).
 
-LANGUAGES = ("python", "c", "cpp", "java")
+LANGUAGES = ("python", "c", "cpp", "java", "sql")
 CIdentifier = Annotated[str, Field(pattern=r"^[A-Za-z_]\w*$")]
 
 
@@ -193,9 +193,33 @@ class JavaMetadata(CMetadata):
     framework: Literal["java"]
 
 
+class SQLConstraints(_Strict):
+    """Optional syntax requirements for the reference and rule-based hints."""
+
+    required_keywords: list[CIdentifier] = []
+    forbidden_keywords: list[CIdentifier] = []
+
+
+class SQLMetadata(_Strict):
+    """One SQLite result set. Its input tables and output contract live in tables.json."""
+
+    schema_version: int = SCHEMA_VERSION
+    id: Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]
+    title: Name
+    topic: Name
+    type: Literal["implementation", "completion", "debugging"]
+    interface: Literal["query"]
+    difficulty: Literal["easy", "medium", "hard"]
+    language: Literal["sql"]
+    framework: Literal["sql"]
+    constraints: SQLConstraints = SQLConstraints()
+    timeout_s: Annotated[float, Field(gt=0)] | None = None
+    source: Literal["synthetic"] | Source
+
+
 # The model of each language that has one of its own, by metadata.json's "language".
 _COMPILED_MODELS: dict[str, type[BaseModel]] = {"c": CMetadata, "cpp": CppMetadata,
-                                               "java": JavaMetadata}
+                                               "java": JavaMetadata, "sql": SQLMetadata}
 
 
 def metadata_model(data: object) -> type[BaseModel]:
@@ -337,6 +361,7 @@ def json_schemas() -> dict[str, dict]:
     return {
         "metadata.schema.json": Metadata.model_json_schema(),
         "metadata-c.schema.json": CMetadata.model_json_schema(),
+        "metadata-sql.schema.json": SQLMetadata.model_json_schema(),
         "metadata-java.schema.json": JavaMetadata.model_json_schema(),
         "metadata-cpp.schema.json": CppMetadata.model_json_schema(),
         "manifest.schema.json": Manifest.model_json_schema(),

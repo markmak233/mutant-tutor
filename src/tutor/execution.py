@@ -186,6 +186,8 @@ def run_pytest(
     """
     image = image_for(files.values())
     # Hints also reach this path, without first calling validation.check_safety.
+    if "student.sql" in files and not image:
+        raise ContainerError("SQL exercises require a container course. Build the image first.")
     if "student.java" in files and not image:
         raise ContainerError("Java exercises require a container course. Build the image first.")
     # A learner's run names its student file: one of the languages' (student.py, .c, .cpp).

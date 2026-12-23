@@ -388,3 +388,45 @@ def test_java_course_round_trip(root, course):
     assert _data(course)["requires"]["javac"] == "17"
     assert post(client, base + "languages/remove", {"language": "java"}).status_code == 303
     assert "javac" not in _data(course)["requires"] and not _data(course).get("languages")
+
+
+def test_sql_course_round_trip(root, course):
+    """SQLite needs a container, with no version row or extra pip requirement."""
+    client = _browser(root)
+    base = "/c/cdemo/environment/"
+    before = _data(course).get("requires")
+    assert '<option value="sql">SQL</option>' in _page(client)
+    assert post(client, base + "languages/add", {"language": "sql"}).status_code == 303
+    assert _data(course)["languages"] == {"sql": {}}
+    text = _page(client)
+    assert "SQLite" in text and "Included with Python" in text
+    assert 'name="version:"' not in text and 'name="flags"' not in text
+    assert 'value="host" disabled' in text
+    assert _data(course).get("requires") == before
+    assert post(client, base + "languages/remove", {"language": "sql"}).status_code == 303
+    assert not _data(course).get("languages") and _data(course).get("requires") == before
+
+
+def test_sql_exercise_page_and_test_action(root, course, started, monkeypatch):
+    """Keep query editing and practice in the existing course and task flow."""
+    client = _browser(root)
+    base = "/c/cdemo/environment/"
+    assert post(client, base + "languages/add", {"language": "sql"}).status_code == 303
+    # Container selection is the same prerequisite as the CLI uses.
+    assert post(client, base + "runner", {"runner": "host"}).status_code == 400
+    assert post(client, base + "runner", {"runner": "container"}).status_code == 303
+    batch = course.workspace.root / "batches" / "demo"
+    folder = batch / "exercises" / "one"
+    _write(batch / "manifest.json", json.dumps({"mode": "learn", "exercises": ["one"]}))
+    _write(folder / "question.md", "# Count observations\n")
+    _write(folder / "student.sql", "SELECT 0;\n")
+    _write(folder / "hints.md", "## Hint 1\n\nCount matching rows.\n")
+    _write(batch / "solutions" / "one" / "reference.sql", "SELECT secret_answer FROM t;\n")
+    url = "/c/cdemo/b/demo/e/one/"
+    for page in (url, url + "hints/"):
+        text = _page(client, page)
+        assert "student.sql" in text and "secret_answer" not in text
+    assert "Run my tests in the container" in _page(client, url)
+    monkeypatch.setattr(courses, "container_problem", lambda course: None)
+    assert post(client, url + "test").status_code == 303
+    assert started[0]["commands"][0][-3:] == ["tutor", "test", str(folder)]

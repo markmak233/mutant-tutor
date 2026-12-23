@@ -220,6 +220,8 @@ def applies(ex: ExerciseFiles) -> Example | str:
     failed its tests), to tell "not applicable" from "skipped"."""
     if ex.compiled is None:
         return "Python: the Example is not run as a program's input"
+    if ex.language == "sql":
+        return "SQL examples use database fixtures, not standard input"
     if ex.metadata.get("interface") != "file":
         return "a function exercise: its Example is a call, not a program's input"
     question = question_source(ex.skeleton.read_text(encoding="utf-8"), ex.language)

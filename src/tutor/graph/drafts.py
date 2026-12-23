@@ -26,6 +26,7 @@ from tutor.graph.state import (
     ItemState,
     JavaExerciseDraft,
     MutantDraft,
+    SQLExerciseDraft,
 )
 from tutor.question import QUESTION_FILE, align_tables, question_markdown
 from tutor.validation.checks import Status, ValidationReport
@@ -131,7 +132,8 @@ def _report_text(report: ValidationReport) -> str:
                      for r in report.results) + ("\nVALID\n" if report.valid else "\nINVALID\n")
 
 
-def write_draft(draft: ExerciseDraft | CExerciseDraft | CppExerciseDraft | JavaExerciseDraft,
+def write_draft(draft: ExerciseDraft | CExerciseDraft | CppExerciseDraft | JavaExerciseDraft
+                | SQLExerciseDraft,
                 exercise_id: str, root: Path,
                 mode: str | None = None, lecture: str | None = None
                 ) -> tuple[Path, Path, dict[str, str]]:
@@ -156,7 +158,16 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft | CppExerciseDraft | JavaE
                          'Python reads "\\frac" as a form feed and "\\neq" as a line break. '
                          'Write it as r"""...""" so the LaTeX stays as written')
     java = isinstance(draft, JavaExerciseDraft)
-    if java:
+    sql = isinstance(draft, SQLExerciseDraft)
+    if sql:
+        from tutor.testkit_sql import check_files
+        if not profile.question(draft).startswith("# "):
+            raise DraftError("student_sql needs Markdown in an opening /* ... */")
+        try:
+            check_files(draft.database.model_dump(), [case.model_dump() for case in draft.cases])
+        except ValueError as error:
+            raise DraftError(f"invalid SQL fixtures: {error}") from error
+    elif java:
         # A whole program owns main. For methods the given driver is the oracle's
         # command-line adapter. The JUnit tests call the methods directly.
         if not profile.question(draft):
@@ -189,11 +200,14 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft | CppExerciseDraft | JavaE
     # 2026-11-16; question.align_tables). Only the files written change: student, its
     # skeleton and question.md agree, and a repair round still sees the model's own text.
     student = align_tables(student)
-    if java:
+    # Fixed bridges keep comparisons out of model-generated Python.
+    if sql:
+        from tutor.testkit_sql import BRIDGE
+    elif java:
         from tutor.testkit_java import BRIDGE
     files = {
         exercise / f"student{suffix}": student,
-        exercise / "test_student.py": BRIDGE if java else draft.test_student_py,
+        exercise / "test_student.py": BRIDGE if java or sql else draft.test_student_py,
         exercise / "hints.md": draft.hints_md,
         solution / "metadata.json": metadata.model_dump_json(
             indent=2, exclude_unset=True, exclude_none=True) + "\n",
@@ -202,7 +216,9 @@ def write_draft(draft: ExerciseDraft | CExerciseDraft | CppExerciseDraft | JavaE
         solution / "oracle.py": draft.oracle_py,
         solution / "test_oracle.py": draft.test_oracle_py,
     }
-    if java:
+    if sql:
+        files[exercise / "cases.json"] = draft.cases_json()
+    elif java:
         files[exercise / "Checks.java"] = draft.checks_java
         if draft.driver_java.strip():
             files[exercise / "driver.java"] = draft.driver_java

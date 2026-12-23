@@ -157,7 +157,7 @@ def spliced(source: str) -> str:
 def standard_headers(language: str = "c") -> frozenset[str]:
     """The <...> headers an exercise in `language` ("c" or "cpp") may include before the
     course allows more."""
-    if language == "java":
+    if language in ("java", "sql"):
         return frozenset()  # Java imports are checked separately.
     return CPP_HEADERS if language == "cpp" else C_HEADERS
 
@@ -198,6 +198,9 @@ def find_hazards(source: str, headers: Collection[str], local_files: Collection[
     """One message per finding, e.g. "line 3: #include <unistd.h> is not allowed".
     `headers`: the allowed <...> headers; `local_files`: the names an `#include "..."` may
     give, the exercise's own files; `language`: "c" or "cpp"."""
+    if language == "sql":
+        from tutor.testkit_sql import hazards
+        return hazards(source)
     if language == "java":
         from tutor.validation import javasource
         return javasource.hazards(source)
@@ -267,6 +270,9 @@ def find_violations(source: str, constraints: Mapping[str, list],
                     language: str = "c") -> list[str]:
     """Rule api for C and C++: one message per violation, e.g. "line 12: uses qsort"; empty
     when the code keeps `constraints` (schema.CConstraints)."""
+    if language == "sql":
+        from tutor.testkit_sql import violations
+        return violations(source, constraints)
     if language == "java":
         from tutor.validation import javasource
         return javasource.violations(source, constraints)

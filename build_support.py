@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 
 ROOT_FILES = ("pyproject.toml", "setup.py", "build_support.py", "README.md", "LICENSE")
-SUFFIXES = {".py", ".pyi", ".c", ".java", ".h", ".md", ".json", ".txt", ".csv", ".html",
+SUFFIXES = {".py", ".pyi", ".c", ".java", ".sql", ".h", ".md", ".json", ".txt", ".csv", ".html",
             ".css", ".js"}
 
 

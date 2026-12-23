@@ -49,7 +49,8 @@ def test_a_course_declaring_two_compiled_languages_is_told_to_keep_one():
 
 @pytest.mark.parametrize(("languages_table", "says"), [
     ({"rust": {}},
-     "[languages.rust]: rust is not supported yet (exercises can be in Python, C, C++ or Java)"),
+     "[languages.rust]: rust is not supported yet "
+     "(exercises can be in Python, C, C++, Java or SQL)"),
     ({"c": {"compiler": "clang"}}, "[languages.c]: unknown key compiler (known: flags)"),
     ({"c": {"flags": "-Wall"}}, "[languages.c] flags must be a list of compiler options"),
     ({"c": "yes"}, "[languages.c] must be a table"),
@@ -73,7 +74,7 @@ def test_the_cpp_compiler_under_another_name_and_a_build_tool_are_told_what_to_w
 def test_a_toolchain_of_a_language_not_supported_is_not_taken_for_a_pip_package(name):
     """rustc would be a pip install that fails, which does not say why."""
     [problem] = requires_problems({name: "1"})
-    assert "not supported yet (exercises can be in Python, C, C++ or Java)" in problem
+    assert "not supported yet (exercises can be in Python, C, C++, Java or SQL)" in problem
     assert languages.toolchain_problem("pyspark") is None
 
 

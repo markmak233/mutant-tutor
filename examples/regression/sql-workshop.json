@@ -1,0 +1,46 @@
+[
+ {
+  "id": "wet-reading-order",
+  "knowledge_point": "Filtering and sorting",
+  "lecture": "week1",
+  "slides": "1.1-1.3",
+  "type": "implementation",
+  "interface": "query",
+  "framework": "sql",
+  "notes": "Report every positive reading by decreasing mm then increasing station id. Include ties, duplicates, dry days and NULL.",
+  "reason": "Tests whether equal reports are accidentally collapsed."
+ },
+ {
+  "id": "reliable-stations",
+  "knowledge_point": "Counting known values",
+  "lecture": "week1",
+  "slides": "1.1-1.5",
+  "type": "debugging",
+  "interface": "query",
+  "framework": "sql",
+  "notes": "Find stations having at least two known measurements. Check NULL reports, zero, one known value and exactly two known values.",
+  "reason": "Counting rows includes missing observations."
+ },
+ {
+  "id": "all-station-counts",
+  "knowledge_point": "Outer join",
+  "lecture": "week1",
+  "slides": "1.1-1.7",
+  "type": "completion",
+  "interface": "query",
+  "framework": "sql",
+  "notes": "Count matching reports per station, including missing measurements. Include stations that never reported and an empty table.",
+  "reason": "Distinguishes a missing measurement from an unmatched station."
+ },
+ {
+  "id": "above-average-rain",
+  "knowledge_point": "Scalar subquery",
+  "lecture": "week1",
+  "slides": "1.1-1.8",
+  "type": "implementation",
+  "interface": "query",
+  "framework": "sql",
+  "notes": "Return observations strictly above the overall average. Keep repeats. Include an empty table, all missing, ties and a fractional average.",
+  "reason": "Checks comparison against one aggregate rather than one per station."
+ }
+]
